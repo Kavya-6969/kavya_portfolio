@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#18191c" />
+    <meta
+      name="description"
+      content="The portfolio of Kavya Chaudhari, AI and Web Engineer, drawn in light: a particle portrait that turns into a dotted globe."
+    />
+    <title>Kavya Chaudhari — AI &amp; Web Engineer</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2318191c'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23f0f0f2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23f0f0f2' stroke-opacity='.28'/%3E%3C/svg%3E"
+    />
+    <link rel="preload" href="./assets/geist-latin-BgDaEnEv.woff2" as="font" type="font/woff2" crossorigin />
+    <script type="module" crossorigin src="./assets/index-C2iXgQ97.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-FzLNW0A1.css">
+  </head>
+  <body>
+    <div class="stage" id="stage">
+      <div class="stage__bg" aria-hidden="true"></div>
+
+      <canvas
+        class="stage__canvas"
+        id="particle-canvas"
+        role="img"
+        aria-label="A finely dotted monochrome portrait of Kavya Chaudhari. Move your pointer across it to make the dots shimmer softly. Scroll to see the particles gather into a dotted globe."
+      ></canvas>
+
+      <canvas class="stage__comet" id="comet-canvas" aria-hidden="true"></canvas>
+
+      <div class="arc-labels" id="arc-labels" aria-hidden="true">
+        <svg class="arc-labels__svg" id="arc-svg" focusable="false" preserveAspectRatio="none">
+          <defs>
+            <path id="arc-left-path" d="" />
+            <path id="arc-right-path" d="" />
+          </defs>
+          <g class="arc arc--left" id="arc-left">
+            <text>
+              <textPath href="#arc-left-path" startOffset="50%" text-anchor="middle">Available everywhere</textPath>
+            </text>
+          </g>
+          <g class="arc arc--right" id="arc-right">
+            <text>
+              <textPath href="#arc-right-path" startOffset="50%" text-anchor="middle">Working globally</textPath>
+            </text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="hero-labels" id="hero-labels">
+        <div class="hero-label-slot hero-label-slot--left">
+          <p class="hero-label hero-label--left">Kavya Chaudhari</p>
+        </div>
+        <div class="hero-label-slot hero-label-slot--right">
+          <p class="hero-label hero-label--right">AI &amp; Web Engineer</p>
+        </div>
+      </div>
+
+      <p class="stage__status" id="hero-status" role="status" aria-live="polite"></p>
+
+      <noscript>
+        <p class="stage__status stage__status--visible">
+          This page needs JavaScript and WebGL to draw the portrait. Please turn on JavaScript to view it.
+        </p>
+      </noscript>
+    </div>
+
+    <main class="scroll" id="scroll">
+      <section class="panel" id="hero" aria-label="Kavya Chaudhari, AI and Web Engineer"></section>
+      <section
+        class="panel panel--globe"
+        id="globe-section"
+        aria-label="A dotted globe: available everywhere, working globally"
+      ></section>
+    </main>
+
+  </body>
+</html>

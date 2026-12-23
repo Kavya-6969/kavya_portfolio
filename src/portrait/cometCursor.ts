@@ -1,0 +1,173 @@
+const COMET_TRAIL = 24;
+
+interface Point2D {
+  x: number;
+  y: number;
+}
+
+function makeCometSprite(): HTMLCanvasElement {
+  const size = 64;
+  const sprite = document.createElement('canvas');
+  sprite.width = size;
+  sprite.height = size;
+  const ctx = sprite.getContext('2d');
+  if (!ctx) return sprite;
+
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.16, 'rgba(255, 255, 255, 0.85)');
+  grad.addColorStop(0.42, 'rgba(228, 234, 255, 0.24)');
+  grad.addColorStop(1, 'rgba(206, 216, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  return sprite;
+}
+
+export interface CometCursorController {
+  readonly enabled: boolean;
+  setTarget(clientX: number, clientY: number): void;
+  stop(): void;
+  resize(width: number, height: number, dpr: number): void;
+  update(dt: number, reducedMotion: boolean): void;
+  dispose(): void;
+}
+
+export function createCometCursor(canvas: HTMLCanvasElement): CometCursorController {
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
+  const enabled = finePointer && !coarsePointer;
+  const ctx = enabled ? canvas.getContext('2d') : null;
+  const sprite = enabled && ctx ? makeCometSprite() : null;
+
+  if (enabled && ctx) {
+    document.documentElement.classList.add('has-comet');
+  }
+
+  const head: Point2D = { x: 0, y: 0 };
+  const target: Point2D = { x: 0, y: 0 };
+  const trail: Point2D[] = Array.from({ length: COMET_TRAIL }, () => ({ x: 0, y: 0 }));
+
+  let active = false;
+  let started = false;
+  let dirty = false;
+  let width = 1;
+  let height = 1;
+
+  return {
+    enabled: enabled && Boolean(ctx),
+
+    setTarget(clientX: number, clientY: number): void {
+      if (!enabled || !ctx) return;
+      target.x = clientX;
+      target.y = clientY;
+      if (!started) {
+        started = true;
+        head.x = clientX;
+        head.y = clientY;
+        for (let i = 0; i < COMET_TRAIL; i += 1) {
+          trail[i].x = clientX;
+          trail[i].y = clientY;
+        }
+      }
+      active = true;
+    },
+
+    stop(): void {
+      active = false;
+      started = false;
+    },
+
+    resize(nextWidth: number, nextHeight: number, dpr: number): void {
+      if (!ctx) return;
+      width = nextWidth;
+      height = nextHeight;
+      canvas.width = Math.round(nextWidth * dpr);
+      canvas.height = Math.round(nextHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dirty = false;
+    },
+
+    update(dt: number, reducedMotion: boolean): void {
+      if (!enabled || !ctx || !sprite) return;
+
+      if (!active) {
+        if (dirty) {
+          ctx.clearRect(0, 0, width, height);
+          dirty = false;
+        }
+        return;
+      }
+
+      const follow = 1 - Math.exp(-dt * 26);
+      head.x += (target.x - head.x) * follow;
+      head.y += (target.y - head.y) * follow;
+
+      let prevX = head.x;
+      let prevY = head.y;
+      for (let i = 0; i < COMET_TRAIL; i += 1) {
+        const node = trail[i];
+        if (reducedMotion) {
+          node.x = prevX;
+          node.y = prevY;
+          continue;
+        }
+        const stiffness = 46 * Math.pow(0.88, i) + 3.2;
+        const f = 1 - Math.exp(-dt * stiffness);
+        node.x += (prevX - node.x) * f;
+        node.y += (prevY - node.y) * f;
+        prevX = node.x;
+        prevY = node.y;
+      }
+
+      ctx.clearRect(0, 0, width, height);
+      dirty = true;
+      ctx.globalCompositeOperation = 'lighter';
+
+      if (!reducedMotion) {
+        // Soft tapering halo trail.
+        for (let i = COMET_TRAIL - 1; i >= 0; i -= 1) {
+          const node = trail[i];
+          const t = 1 - i / (COMET_TRAIL - 1);
+          const radius = 0.9 + 14 * Math.pow(t, 1.75);
+          ctx.globalAlpha = 0.02 + 0.42 * Math.pow(t, 2.0);
+          ctx.drawImage(sprite, node.x - radius, node.y - radius, radius * 2, radius * 2);
+        }
+
+        // Crisp tapering core thread.
+        ctx.strokeStyle = 'rgba(244, 247, 255, 0.92)';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = COMET_TRAIL - 1; i >= 1; i -= 1) {
+          const a = trail[i];
+          const b = trail[i - 1];
+          const t = 1 - i / (COMET_TRAIL - 1);
+          ctx.globalAlpha = 0.05 + 0.48 * Math.pow(t, 1.45);
+          ctx.lineWidth = 0.45 + 1.25 * t;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(trail[0].x, trail[0].y);
+        ctx.lineTo(head.x, head.y);
+        ctx.stroke();
+      }
+
+      // Sleek tiny white dot head.
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(sprite, head.x - 7, head.y - 7, 14, 14);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(sprite, head.x - 2.6, head.y - 2.6, 5.2, 5.2);
+    },
+
+    dispose(): void {
+      if (enabled) {
+        document.documentElement.classList.remove('has-comet');
+      }
+      if (ctx) {
+        ctx.clearRect(0, 0, width, height);
+      }
+    },
+  };
+}

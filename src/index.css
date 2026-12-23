@@ -1,0 +1,280 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #18191c;
+  --ink: #f2f2f5;
+  --mist: rgba(242, 242, 245, 0.62);
+  --font-sans:
+    'Geist', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --pad-x: clamp(2rem, 8.5vw, 9.5rem);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    scroll-behavior: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #3a3c42 var(--bg);
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--bg);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid var(--bg);
+    border-radius: 8px;
+    background: #3a3c42;
+  }
+
+  body {
+    margin: 0;
+    min-width: 300px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Fixed matte charcoal stage with two scroll panels above it. */
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: var(--bg);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.stage__bg {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+}
+
+.stage__canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  outline: none;
+}
+
+.stage.is-ready .stage__canvas {
+  opacity: 1;
+}
+
+/* Lightweight 2D comet cursor overlay (fine pointers only). */
+.stage__comet {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: none;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+html.has-comet .stage__comet {
+  display: block;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html.has-comet,
+  html.has-comet body,
+  html.has-comet a,
+  html.has-comet button {
+    cursor: none;
+  }
+}
+
+html.has-comet ::-webkit-scrollbar,
+html.has-comet ::-webkit-scrollbar-thumb {
+  cursor: default;
+}
+
+.stage.is-failed .stage__canvas,
+.stage.is-failed .arc-labels,
+.stage.is-failed .hero-labels {
+  display: none;
+}
+
+/* Ultra-minimal side labels: Title Case, vertically centered next to the face. */
+.hero-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.hero-label-slot {
+  position: absolute;
+  top: 51%;
+  transform: translateY(-50%);
+}
+
+.hero-label-slot--left {
+  left: var(--pad-x);
+}
+
+.hero-label-slot--right {
+  right: var(--pad-x);
+}
+
+.hero-label {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(1.05rem, 1.45vw, 1.4rem);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: 0.008em;
+  white-space: nowrap;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.hero-label--left {
+  transform: translate3d(-18px, 0, 0);
+  transition:
+    opacity 1.15s ease 0.3s,
+    transform 1.45s var(--ease-out) 0.3s;
+}
+
+.hero-label--right {
+  transform: translate3d(18px, 0, 0);
+  transition:
+    opacity 1.15s ease 0.3s,
+    transform 1.45s var(--ease-out) 0.3s;
+}
+
+.stage.is-ready .hero-label--left,
+.stage.is-ready .hero-label--right {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.hero-labels.is-live .hero-label {
+  transition: none;
+}
+
+/* Curved arc labels hugging the rotating globe. */
+.arc-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.arc-labels__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.arc {
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.arc text {
+  fill: var(--ink);
+  font-family: var(--font-sans);
+  font-size: clamp(0.62rem, 0.82vw, 0.8rem);
+  font-weight: 450;
+  letter-spacing: 0.24em;
+}
+
+/* Fallback line (shown only if WebGL is unavailable). */
+.stage__status {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  width: min(30rem, calc(100% - 3rem));
+  margin: 0;
+  color: var(--mist);
+  font-size: 0.875rem;
+  line-height: 1.65;
+  letter-spacing: 0.01em;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+
+.stage.is-failed .stage__status:not(:empty) {
+  opacity: 1;
+}
+
+/* Scroll panels sitting cleanly above the fixed stage. */
+.scroll {
+  position: relative;
+  z-index: 2;
+}
+
+.panel {
+  height: 100vh;
+  height: 100svh;
+  min-height: 22rem;
+  pointer-events: none;
+}
+
+/* Tall, narrow portrait screens: vertical side labels so the bust keeps breathing room. */
+@media (max-aspect-ratio: 82 / 100) {
+  .hero-label-slot {
+    top: 50%;
+  }
+
+  .hero-label-slot--left {
+    left: clamp(0.9rem, 3.2vw, 1.8rem);
+    transform: translateY(-50%) rotate(180deg);
+  }
+
+  .hero-label-slot--right {
+    right: clamp(0.9rem, 3.2vw, 1.8rem);
+    transform: translateY(-50%) rotate(180deg);
+  }
+
+  .hero-label {
+    writing-mode: vertical-rl;
+    font-size: 0.82rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+  }
+
+  .hero-label--left {
+    transform: translate3d(14px, 0, 0);
+  }
+
+  .hero-label--right {
+    transform: translate3d(-14px, 0, 0);
+  }
+
+  .arc text {
+    letter-spacing: 0.22em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage__canvas,
+  .hero-label {
+    transition-duration: 0.01ms;
+    transition-delay: 0ms;
+  }
+
+  .hero-label {
+    transform: none !important;
+  }
+}
