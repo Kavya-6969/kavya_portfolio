@@ -12,7 +12,15 @@ import {
   smoothstep,
 } from '../portrait/buildPortraitData';
 import { createCometCursor } from '../portrait/cometCursor';
-import { FRAGMENT_SHADER, VERTEX_SHADER } from '../portrait/shaders';
+import { buildIndiaMapData } from '../portrait/indiaMap';
+import {
+  FRAGMENT_SHADER,
+  PIN_DOT_FRAGMENT,
+  PIN_DOT_VERTEX,
+  PIN_LINE_FRAGMENT,
+  PIN_LINE_VERTEX,
+  VERTEX_SHADER,
+} from '../portrait/shaders';
 
 const MAX_DPR = 1.5;
 const RIPPLE_LIFE = 1.45;
@@ -53,6 +61,9 @@ export function ParticlePortraitHero() {
   const arcRightRef = useRef<SVGGElement>(null);
   const arcLeftPathRef = useRef<SVGPathElement>(null);
   const arcRightPathRef = useRef<SVGPathElement>(null);
+  const indiaLabelRef = useRef<HTMLDivElement>(null);
+  const indiaTitleRef = useRef<HTMLParagraphElement>(null);
+  const mumbaiLabelRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -67,6 +78,9 @@ export function ParticlePortraitHero() {
     const arcRight = arcRightRef.current;
     const arcLeftPath = arcLeftPathRef.current;
     const arcRightPath = arcRightPathRef.current;
+    const indiaLabel = indiaLabelRef.current;
+    const indiaTitle = indiaTitleRef.current;
+    const mumbaiLabel = mumbaiLabelRef.current;
 
     if (
       !stage ||
@@ -80,7 +94,10 @@ export function ParticlePortraitHero() {
       !arcLeft ||
       !arcRight ||
       !arcLeftPath ||
-      !arcRightPath
+      !arcRightPath ||
+      !indiaLabel ||
+      !indiaTitle ||
+      !mumbaiLabel
     ) {
       return;
     }
@@ -114,6 +131,10 @@ export function ParticlePortraitHero() {
 
     let geometry: THREE.BufferGeometry | null = null;
     let dotMaterial: THREE.ShaderMaterial | null = null;
+    let pinLineGeo: THREE.BufferGeometry | null = null;
+    let pinLineMat: THREE.ShaderMaterial | null = null;
+    let pinDotGeo: THREE.BufferGeometry | null = null;
+    let pinDotMat: THREE.ShaderMaterial | null = null;
     let resizeObserver: ResizeObserver | null = null;
     let stageObserver: IntersectionObserver | null = null;
     let frameHandle = 0;
@@ -157,6 +178,7 @@ export function ParticlePortraitHero() {
       if (cancelled) return;
 
       const portrait = buildPortraitData(photo, maskImage, requestedPoints);
+      const indiaMap = buildIndiaMapData(portrait.count);
 
       renderer.setClearColor(0x000000, 0);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
@@ -171,6 +193,7 @@ export function ParticlePortraitHero() {
         uTime: { value: 0 },
         uEntrance: { value: 0 },
         uMorph: { value: 0 },
+        uScrollIndia: { value: 0 },
         uHover: { value: new THREE.Vector2(0, 0) },
         uHoverStrength: { value: 0 },
         uHoverRadius: { value: 0.62 },
@@ -184,6 +207,13 @@ export function ParticlePortraitHero() {
         uGlobeRadius: { value: 1.6 },
         uGlobeSpin: { value: 0 },
         uGlobeY: { value: 0 },
+        uIndiaScale: { value: 2.0 },
+        uIndiaX: { value: 0 },
+        uIndiaY: { value: 0 },
+        uIndiaTilt: { value: -0.44 },
+        uIndiaLightPos: { value: new THREE.Vector2(0, 0) },
+        uIndiaLightRadius: { value: 1.0 },
+        uIndiaLightStrength: { value: 0.72 },
         uDpr: { value: 1 },
         uMotion: { value: reducedMotion ? 0 : 1 },
       };
@@ -198,27 +228,86 @@ export function ParticlePortraitHero() {
         depthWrite: false,
       });
 
+      const count = portrait.count;
+      const surface = new Float32Array(count * 4);
+      const anim = new Float32Array(count * 4);
+      const meta = new Float32Array(count * 4);
+      for (let i = 0; i < count; i += 1) {
+        const j = i * 4;
+        surface[j] = portrait.tones[i];
+        surface[j + 1] = portrait.alphas[i];
+        surface[j + 2] = portrait.sizes[i];
+        surface[j + 3] = portrait.softness[i];
+
+        anim[j] = portrait.delays[i];
+        anim[j + 1] = portrait.durations[i];
+        anim[j + 2] = portrait.swirls[i];
+        anim[j + 3] = portrait.arcs[i];
+
+        meta[j] = portrait.phases[i];
+        meta[j + 1] = portrait.morphDelays[i];
+        meta[j + 2] = indiaMap.tones[i];
+        meta[j + 3] = indiaMap.alphas[i];
+      }
+
       geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(portrait.positions, 3));
       geometry.setAttribute('aStart', new THREE.BufferAttribute(portrait.starts, 3));
       geometry.setAttribute('aGlobe', new THREE.BufferAttribute(portrait.globe, 3));
       geometry.setAttribute('aScatter', new THREE.BufferAttribute(portrait.scatter, 3));
-      geometry.setAttribute('aTone', new THREE.BufferAttribute(portrait.tones, 1));
-      geometry.setAttribute('aAlpha', new THREE.BufferAttribute(portrait.alphas, 1));
-      geometry.setAttribute('aSize', new THREE.BufferAttribute(portrait.sizes, 1));
-      geometry.setAttribute('aSoft', new THREE.BufferAttribute(portrait.softness, 1));
-      geometry.setAttribute('aDelay', new THREE.BufferAttribute(portrait.delays, 1));
-      geometry.setAttribute('aDuration', new THREE.BufferAttribute(portrait.durations, 1));
-      geometry.setAttribute('aSwirl', new THREE.BufferAttribute(portrait.swirls, 1));
-      geometry.setAttribute('aArc', new THREE.BufferAttribute(portrait.arcs, 1));
-      geometry.setAttribute('aPhase', new THREE.BufferAttribute(portrait.phases, 1));
-      geometry.setAttribute('aMorphDelay', new THREE.BufferAttribute(portrait.morphDelays, 1));
+      geometry.setAttribute('aPositionIndia', new THREE.BufferAttribute(indiaMap.positions, 3));
+      geometry.setAttribute('aSurface', new THREE.BufferAttribute(surface, 4));
+      geometry.setAttribute('aAnim', new THREE.BufferAttribute(anim, 4));
+      geometry.setAttribute('aMeta', new THREE.BufferAttribute(meta, 4));
       geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 16);
 
       const portraitGroup = new THREE.Group();
       const points = new THREE.Points(geometry, dotMaterial);
       points.frustumCulled = false;
       portraitGroup.add(points);
+
+      // 3D Z-axis line rising perpendicular from Mumbai surface + base/tip dots.
+      const pinPositions = new Float32Array(6);
+      pinLineGeo = new THREE.BufferGeometry();
+      const pinPosAttr = new THREE.BufferAttribute(pinPositions, 3);
+      pinLineGeo.setAttribute('position', pinPosAttr);
+      pinLineGeo.setAttribute('aT', new THREE.BufferAttribute(new Float32Array([0, 1]), 1));
+      const pinLineUniforms = { uOpacity: { value: 0 } };
+      pinLineMat = new THREE.ShaderMaterial({
+        uniforms: pinLineUniforms,
+        vertexShader: PIN_LINE_VERTEX,
+        fragmentShader: PIN_LINE_FRAGMENT,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const mumbaiLine = new THREE.Line(pinLineGeo, pinLineMat);
+      mumbaiLine.frustumCulled = false;
+      mumbaiLine.renderOrder = 2;
+      portraitGroup.add(mumbaiLine);
+
+      pinDotGeo = new THREE.BufferGeometry();
+      const pinDotPosAttr = new THREE.BufferAttribute(new Float32Array(6), 3);
+      pinDotGeo.setAttribute('position', pinDotPosAttr);
+      pinDotGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array([11.5, 7.6]), 1));
+      pinDotGeo.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array([0, 1]), 1));
+      const pinDotUniforms = { uOpacity: { value: 0 }, uDpr: { value: 1 } };
+      pinDotMat = new THREE.ShaderMaterial({
+        uniforms: pinDotUniforms,
+        vertexShader: PIN_DOT_VERTEX,
+        fragmentShader: PIN_DOT_FRAGMENT,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const mumbaiDots = new THREE.Points(pinDotGeo, pinDotMat);
+      mumbaiDots.frustumCulled = false;
+      mumbaiDots.renderOrder = 3;
+      portraitGroup.add(mumbaiDots);
+
+      const pinTipLocal = new THREE.Vector3();
+      const pinTipWorld = new THREE.Vector3();
+
       scene.add(portraitGroup);
 
       /* ----------------------------- Interaction -------------------------- */
@@ -233,6 +322,11 @@ export function ParticlePortraitHero() {
         touchId: null as number | null,
       };
       const hoverSpring = { value: 0, velocity: 0 };
+      const indiaLightRest = { x: 0, y: 0 };
+      const indiaLightTarget = { x: 0, y: 0 };
+      const indiaLightCurrent = { x: 0, y: 0 };
+      let indiaLightStrength = 0.72;
+      let indiaLightInitialized = false;
       const rippleList: RippleEntry[] = [];
 
       const raycaster = new THREE.Raycaster();
@@ -241,6 +335,7 @@ export function ParticlePortraitHero() {
       const planeNormal = new THREE.Vector3();
       const hitPoint = new THREE.Vector3();
 
+      const planePoint = new THREE.Vector3();
       const setPointerTarget = (clientX: number, clientY: number): void => {
         pointerTarget.x = clamp((clientX / Math.max(1, window.innerWidth)) * 2 - 1, -1, 1);
         pointerTarget.y = clamp(-((clientY / Math.max(1, window.innerHeight)) * 2 - 1), -1, 1);
@@ -250,14 +345,27 @@ export function ParticlePortraitHero() {
         clientX: number,
         clientY: number,
         out: { x: number; y: number },
+        useIndiaPlane = false,
       ): boolean => {
         pointerNdc.x = (clientX / Math.max(1, window.innerWidth)) * 2 - 1;
         pointerNdc.y = -((clientY / Math.max(1, window.innerHeight)) * 2 - 1);
         raycaster.setFromCamera(pointerNdc, camera);
 
         portraitGroup.updateMatrixWorld(true);
-        planeNormal.set(0, 0, 1).applyQuaternion(portraitGroup.quaternion).normalize();
-        plane.setFromNormalAndCoplanarPoint(planeNormal, portraitGroup.position);
+        if (useIndiaPlane) {
+          const t = uniforms.uIndiaTilt.value;
+          planeNormal
+            .set(0, -Math.sin(t), Math.cos(t))
+            .applyQuaternion(portraitGroup.quaternion)
+            .normalize();
+          planePoint
+            .set(uniforms.uIndiaX.value, uniforms.uIndiaY.value, 0)
+            .applyMatrix4(portraitGroup.matrixWorld);
+          plane.setFromNormalAndCoplanarPoint(planeNormal, planePoint);
+        } else {
+          planeNormal.set(0, 0, 1).applyQuaternion(portraitGroup.quaternion).normalize();
+          plane.setFromNormalAndCoplanarPoint(planeNormal, portraitGroup.position);
+        }
         if (!raycaster.ray.intersectPlane(plane, hitPoint)) return false;
 
         portraitGroup.worldToLocal(hitPoint);
@@ -270,7 +378,7 @@ export function ParticlePortraitHero() {
       let lastTime = 0;
       let clockStart = 0;
       let entranceDone = reducedMotion;
-      let scrollEased = clamp(window.scrollY / Math.max(1, window.innerHeight), 0, 1);
+      let scrollEased = clamp(window.scrollY / Math.max(1, window.innerHeight), 0, 2.6);
       let labelsLive = reducedMotion;
 
       on(window, 'pointermove', (rawEvent) => {
@@ -307,8 +415,8 @@ export function ParticlePortraitHero() {
           hover.active = true;
         }
 
-        if (entranceDone && scrollEased < 0.02 && !reducedMotion) {
-          if (screenToLocal(event.clientX, event.clientY, hoverLocal)) {
+        if (entranceDone && scrollEased < 0.08 && !reducedMotion) {
+          if (screenToLocal(event.clientX, event.clientY, hoverLocal, false)) {
             rippleList.push({ x: hoverLocal.x, y: hoverLocal.y, start: elapsed });
             if (rippleList.length > 2) rippleList.shift();
           }
@@ -374,10 +482,80 @@ export function ParticlePortraitHero() {
         arcRightPath.setAttribute('d', `M ${pt(-half)} A ${radius} ${radius} 0 0 1 ${pt(half)}`);
       };
 
+      let stageWidth = 1;
+      let stageHeight = 1;
+      let pinBaseX = 0;
+      let pinBaseY = 0;
+      let pinBaseZ = 0;
+      let pinNormX = 0;
+      let pinNormY = 0;
+      let pinNormZ = 1;
+      let pinMaxLen = 1;
+      let lastPinFactor = -1;
+
+      const setPinExtension = (factor: number): void => {
+        const clamped = clamp(factor, 0, 1);
+        if (Math.abs(clamped - lastPinFactor) < 0.0005) return;
+        lastPinFactor = clamped;
+
+        const len = pinMaxLen * clamped;
+        const tx = pinBaseX + pinNormX * len;
+        const ty = pinBaseY + pinNormY * len;
+        const tz = pinBaseZ + pinNormZ * len;
+
+        pinTipLocal.set(tx, ty, tz);
+
+        const lineArr = pinPosAttr.array as Float32Array;
+        lineArr[0] = pinBaseX;
+        lineArr[1] = pinBaseY;
+        lineArr[2] = pinBaseZ;
+        lineArr[3] = tx;
+        lineArr[4] = ty;
+        lineArr[5] = tz;
+        pinPosAttr.needsUpdate = true;
+
+        const dotArr = pinDotPosAttr.array as Float32Array;
+        dotArr[0] = pinBaseX;
+        dotArr[1] = pinBaseY;
+        dotArr[2] = pinBaseZ;
+        dotArr[3] = tx;
+        dotArr[4] = ty;
+        dotArr[5] = tz;
+        pinDotPosAttr.needsUpdate = true;
+      };
+
+      const updateMumbaiPinGeometry = (): void => {
+        const s = uniforms.uIndiaScale.value;
+        const ix = uniforms.uIndiaX.value;
+        const iy = uniforms.uIndiaY.value;
+        const t = uniforms.uIndiaTilt.value;
+        const ct = Math.cos(t);
+        const st = Math.sin(t);
+
+        const lx = indiaMap.mumbaiPos.x * s;
+        const ly = indiaMap.mumbaiPos.y * s;
+        const lz = indiaMap.mumbaiZ * s;
+
+        // Exact tilted surface anchor point on the India map.
+        pinBaseX = lx + ix;
+        pinBaseY = ly * ct - lz * st + iy;
+        pinBaseZ = ly * st + lz * ct;
+
+        // Perpendicular Z-axis vector pointing upward/outward toward the viewer (2× taller).
+        pinMaxLen = s * 0.5;
+        pinNormX = 0;
+        pinNormY = -st;
+        pinNormZ = ct;
+        lastPinFactor = -1;
+        setPinExtension(1);
+      };
+
       const resize = (): void => {
         if (cancelled) return;
         const width = Math.max(1, stage.clientWidth);
         const height = Math.max(1, stage.clientHeight);
+        stageWidth = width;
+        stageHeight = height;
         const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
 
         renderer.setPixelRatio(dpr);
@@ -391,9 +569,6 @@ export function ParticlePortraitHero() {
         viewWidth = viewHeight * camera.aspect;
         narrowLayout = width / height < 0.82;
 
-        // Desktop: fill ~94% of viewport height with hair crown breathing room
-        // and curved shoulders extending down to the bottom edge while keeping
-        // the eyes/face centered. Mobile: fit hair cleanly with side margins.
         if (narrowLayout) {
           fit = Math.min(
             (viewHeight * 0.84) / PORTRAIT_HEIGHT,
@@ -410,10 +585,39 @@ export function ParticlePortraitHero() {
 
         globeWorld = Math.min(viewHeight * 0.31, viewWidth * (narrowLayout ? 0.34 : 0.24));
 
+        // India map framing: large 85%–92% viewport height centerpiece on desktop
+        // (balanced top/bottom margins incl. islands); proportional clean fit on mobile.
+        const indiaWorld = narrowLayout
+          ? Math.min(viewHeight * 0.70, viewWidth * 0.88)
+          : Math.min(viewHeight * 0.955, viewWidth * 0.78);
+        const indiaCenterX = narrowLayout ? 0 : -viewWidth * 0.04;
+        const indiaCenterY = narrowLayout ? viewHeight * 0.05 : viewHeight * 0.038;
+
         uniforms.uDpr.value = dpr;
+        pinDotUniforms.uDpr.value = dpr;
         uniforms.uGlobeRadius.value = globeWorld / fit;
         uniforms.uGlobeY.value = -baseY / fit;
+        uniforms.uIndiaScale.value = indiaWorld / fit;
+        uniforms.uIndiaX.value = indiaCenterX / fit;
+        uniforms.uIndiaY.value = (indiaCenterY - baseY) / fit;
 
+        // Broad sweeping studio light radius (~48–50% of map height/width half-span)
+        // and subtle resting illumination bias over central/western India.
+        const indiaS = uniforms.uIndiaScale.value;
+        const ct = Math.cos(uniforms.uIndiaTilt.value);
+        uniforms.uIndiaLightRadius.value = indiaS * 0.52;
+        indiaLightRest.x = uniforms.uIndiaX.value - 0.14 * indiaS;
+        indiaLightRest.y = uniforms.uIndiaY.value - 0.02 * indiaS * ct;
+        if (!indiaLightInitialized) {
+          indiaLightCurrent.x = indiaLightRest.x;
+          indiaLightCurrent.y = indiaLightRest.y;
+          indiaLightTarget.x = indiaLightRest.x;
+          indiaLightTarget.y = indiaLightRest.y;
+          uniforms.uIndiaLightPos.value.set(indiaLightCurrent.x, indiaLightCurrent.y);
+          indiaLightInitialized = true;
+        }
+
+        updateMumbaiPinGeometry();
         updateArcs(width, height, globeWorld * (height / viewHeight));
       };
 
@@ -452,9 +656,18 @@ export function ParticlePortraitHero() {
 
       const mobileLabelQuery = window.matchMedia('(max-aspect-ratio: 82 / 100)');
 
-      const applyScrollState = (sp: number): void => {
-        const out = smoothstep(0.05, 0.42, sp);
-        const inn = smoothstep(0.55, 0.94, sp);
+      let lastLetterSpacing = -1;
+
+      const applyScrollState = (sp: number, morphIndia: number): void => {
+        const heroOut = smoothstep(0.05, 0.42, sp);
+        const globeIn = smoothstep(0.55, 0.94, sp);
+        const globeOut = smoothstep(1.06, 1.44, sp);
+        const globeVis = globeIn * (1 - globeOut);
+
+        // Bidirectional intro (uScrollIndia 0.55 -> 0.85) & outro (scrolling past Section 3).
+        const indiaIntro = smoothstep(0.55, 0.85, morphIndia);
+        const indiaOutro = smoothstep(2.08, 2.55, sp);
+        const indiaVis = indiaIntro * (1 - indiaOutro);
         const mobile = mobileLabelQuery.matches;
 
         const leftSlide = mobile ? 26 : -30;
@@ -462,21 +675,49 @@ export function ParticlePortraitHero() {
         const leftRot = mobile ? 2.2 : -2.2;
         const rightRot = mobile ? -2.2 : 2.2;
 
-        heroLeft.style.opacity = (1 - out).toFixed(3);
-        heroRight.style.opacity = (1 - out).toFixed(3);
+        heroLeft.style.opacity = (1 - heroOut).toFixed(3);
+        heroRight.style.opacity = (1 - heroOut).toFixed(3);
         if (!reducedMotion) {
-          heroLeft.style.transform = `translate3d(${(leftSlide * out).toFixed(2)}px, 0, 0) rotate(${(leftRot * out).toFixed(3)}deg)`;
-          heroRight.style.transform = `translate3d(${(rightSlide * out).toFixed(2)}px, 0, 0) rotate(${(rightRot * out).toFixed(3)}deg)`;
+          heroLeft.style.transform = `translate3d(${(leftSlide * heroOut).toFixed(2)}px, 0, 0) rotate(${(leftRot * heroOut).toFixed(3)}deg)`;
+          heroRight.style.transform = `translate3d(${(rightSlide * heroOut).toFixed(2)}px, 0, 0) rotate(${(rightRot * heroOut).toFixed(3)}deg)`;
         } else {
           heroLeft.style.transform = 'none';
           heroRight.style.transform = 'none';
         }
 
-        arcLeft.style.opacity = inn.toFixed(3);
-        arcRight.style.opacity = inn.toFixed(3);
-        const arcShift = reducedMotion ? 0 : 16 * (1 - inn);
+        arcLeft.style.opacity = globeVis.toFixed(3);
+        arcRight.style.opacity = globeVis.toFixed(3);
+        const arcShift = reducedMotion ? 0 : 16 * (1 - globeVis);
         arcLeft.style.transform = `translate3d(${(-arcShift).toFixed(2)}px, 0, 0)`;
         arcRight.style.transform = `translate3d(${arcShift.toFixed(2)}px, 0, 0)`;
+
+        // "Based in India": glide + blur clear + clipped vertical mask + subtle tracking settle.
+        indiaLabel.style.opacity = indiaVis.toFixed(3);
+        if (reducedMotion) {
+          indiaLabel.style.filter = 'none';
+          indiaLabel.style.transform = mobile
+            ? 'translate3d(-50%, 0, 0)'
+            : 'translate3d(0, -50%, 0)';
+          indiaTitle.style.transform = 'translate3d(0, 0, 0)';
+        } else {
+          const invIn = 1 - indiaIntro;
+          const blurPx = 6 * invIn + 6 * indiaOutro;
+          const driftX = (mobile ? 18 : 28) * invIn - (mobile ? 0 : 10) * indiaOutro;
+          const driftY = 14 * invIn - 18 * indiaOutro;
+          const maskPct = 104 * invIn - 96 * indiaOutro;
+          const tracking = 0.02 + 0.06 * invIn;
+
+          indiaLabel.style.filter = blurPx > 0.05 ? `blur(${blurPx.toFixed(2)}px)` : 'none';
+          indiaLabel.style.transform = mobile
+            ? `translate3d(calc(-50% + ${driftX.toFixed(2)}px), ${driftY.toFixed(2)}px, 0)`
+            : `translate3d(${driftX.toFixed(2)}px, calc(-50% + ${driftY.toFixed(2)}px), 0)`;
+          indiaTitle.style.transform = `translate3d(0, ${maskPct.toFixed(2)}%, 0)`;
+
+          if (Math.abs(tracking - lastLetterSpacing) > 0.001) {
+            lastLetterSpacing = tracking;
+            indiaTitle.style.letterSpacing = `${tracking.toFixed(3)}em`;
+          }
+        }
       };
 
       if (reducedMotion) {
@@ -486,37 +727,47 @@ export function ParticlePortraitHero() {
           if (cancelled) return;
           labelsLive = true;
           heroLabels.classList.add('is-live');
-          applyScrollState(scrollEased);
+          const initIndia = smoothstep(0.08, 0.92, clamp(scrollEased - 1, 0, 1));
+          applyScrollState(scrollEased, initIndia);
         }, 1850);
       }
 
       /* ------------------------- Animation loop --------------------------- */
 
-      const updateTransforms = (time: number, dt: number): void => {
+      const updateTransforms = (time: number, dt: number, indiaWeight: number): void => {
         const motion = reducedMotion ? 0 : 1;
-        const ease = 1 - Math.exp(-dt * 4.2);
+        const ease = 1 - Math.exp(-dt * (4.2 - 1.6 * indiaWeight));
         pointerCurrent.x += (pointerTarget.x - pointerCurrent.x) * ease;
         pointerCurrent.y += (pointerTarget.y - pointerCurrent.y) * ease;
         const hoverAmt = clamp(hoverSpring.value, 0, 1.15);
 
-        const breath = 1 + motion * 0.004 * Math.sin(time * 0.58);
-        const idleX = motion * 0.014 * Math.sin(time * 0.34 + 0.4);
+        const breath = 1 + motion * (0.004 * (1 - 0.72 * indiaWeight)) * Math.sin(time * 0.58);
+        const idleX = motion * (0.014 * (1 - 0.75 * indiaWeight)) * Math.sin(time * 0.34 + 0.4);
         const idleY =
-          motion * (0.022 * Math.sin(time * 0.62) + 0.009 * Math.sin(time * 0.27 + 0.8));
-        const idleRotY = motion * 0.028 * Math.sin(time * 0.22);
-        const idleRotX = motion * 0.012 * Math.sin(time * 0.17 + 1.1);
-        const idleRotZ = motion * 0.005 * Math.sin(time * 0.19 + 0.3);
+          motion *
+          (1 - 0.65 * indiaWeight) *
+          (0.022 * Math.sin(time * 0.62) + 0.009 * Math.sin(time * 0.27 + 0.8));
+        const idleRotScale = 1 - 0.78 * indiaWeight;
+        const idleRotY = motion * 0.028 * idleRotScale * Math.sin(time * 0.22);
+        const idleRotX = motion * 0.012 * idleRotScale * Math.sin(time * 0.17 + 1.1);
+        const idleRotZ = motion * 0.005 * idleRotScale * Math.sin(time * 0.19 + 0.3);
+
+        // Steady, almost-flat parallax on the India map (~±1.4° X, ±2.5° Y max).
+        const posScale = 1 - 0.78 * indiaWeight;
+        const rotScaleX = 1 - 0.75 * indiaWeight;
+        const rotScaleY = 1 - 0.82 * indiaWeight;
+        const rotScaleZ = 1 - 0.85 * indiaWeight;
 
         portraitGroup.scale.setScalar(fit * breath);
         portraitGroup.position.set(
-          idleX + motion * pointerCurrent.x * 0.055,
-          baseY + idleY + motion * pointerCurrent.y * 0.036,
+          idleX + motion * pointerCurrent.x * 0.055 * posScale,
+          baseY + idleY + motion * pointerCurrent.y * 0.036 * posScale,
           0,
         );
         portraitGroup.rotation.set(
-          idleRotX - motion * pointerCurrent.y * (0.095 + 0.055 * hoverAmt),
-          idleRotY + motion * pointerCurrent.x * (0.24 + 0.075 * hoverAmt),
-          idleRotZ - motion * pointerCurrent.x * 0.014,
+          idleRotX - motion * pointerCurrent.y * (0.095 + 0.055 * hoverAmt) * rotScaleX,
+          idleRotY + motion * pointerCurrent.x * (0.24 + 0.075 * hoverAmt) * rotScaleY,
+          idleRotZ - motion * pointerCurrent.x * 0.014 * rotScaleZ,
         );
       };
 
@@ -544,8 +795,9 @@ export function ParticlePortraitHero() {
           entranceDone = true;
         }
 
-        // Single lerped scroll value drives particles, spin, and labels.
-        const rawScroll = clamp(window.scrollY / Math.max(1, window.innerHeight), 0, 1);
+        // Single lerped scroll value (0 -> 1 -> 2 -> 2.6) drives bust -> globe -> India map -> outro.
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const rawScroll = clamp((window.scrollY / maxScroll) * 2.6, 0, 2.6);
         if (reducedMotion) {
           scrollEased = rawScroll;
         } else {
@@ -553,10 +805,14 @@ export function ParticlePortraitHero() {
           if (Math.abs(rawScroll - scrollEased) < 0.0004) scrollEased = rawScroll;
         }
         const sp = scrollEased;
-        const morph = smoothstep(0.08, 0.93, sp);
+        const morphGlobe = smoothstep(0.08, 0.92, clamp(sp, 0, 1));
+        const morphIndia = smoothstep(0.08, 0.92, clamp(sp - 1, 0, 1));
+        const indiaOutro = smoothstep(2.08, 2.55, sp);
 
-        // Hover spring stays at zero unless actively hovering over the bust.
-        const hoverTarget = hover.active && entranceDone && sp < 0.02 && !reducedMotion ? 1 : 0;
+        // Hero portrait hover (shimmer/ripple only — India uses its own broad sweeping light).
+        const onIndia = morphIndia > 0.25;
+        const canHeroHover = sp < 0.08 && !onIndia;
+        const hoverTarget = hover.active && entranceDone && canHeroHover && !reducedMotion ? 1 : 0;
         hoverSpring.velocity +=
           ((hoverTarget - hoverSpring.value) * SPRING_HOVER - hoverSpring.velocity * DAMP_HOVER) *
           dt;
@@ -570,30 +826,78 @@ export function ParticlePortraitHero() {
           hoverSpring.velocity = 0;
         }
         uniforms.uHoverStrength.value = clamp(hoverSpring.value, 0, 1.15);
+        uniforms.uHoverRadius.value = 0.62;
 
-        if (hoverTarget > 0 && screenToLocal(hover.clientX, hover.clientY, hoverLocal)) {
+        if (hoverTarget > 0 && screenToLocal(hover.clientX, hover.clientY, hoverLocal, false)) {
           uniforms.uHover.value.set(hoverLocal.x, hoverLocal.y);
         }
 
-        // Up to two active click ripples.
+        // Smoothly lerped broad regional studio light over the tilted India map plane.
+        const activeIndiaPointer = hover.active && onIndia && !reducedMotion;
+        if (activeIndiaPointer && screenToLocal(hover.clientX, hover.clientY, hoverLocal, true)) {
+          const bound = uniforms.uIndiaScale.value * 0.66;
+          indiaLightTarget.x = clamp(hoverLocal.x, uniforms.uIndiaX.value - bound, uniforms.uIndiaX.value + bound);
+          indiaLightTarget.y = clamp(hoverLocal.y, uniforms.uIndiaY.value - bound, uniforms.uIndiaY.value + bound);
+        } else {
+          indiaLightTarget.x = indiaLightRest.x;
+          indiaLightTarget.y = indiaLightRest.y;
+        }
+        const targetLightStrength = activeIndiaPointer ? 1.0 : 0.72;
+        if (reducedMotion) {
+          indiaLightCurrent.x = indiaLightRest.x;
+          indiaLightCurrent.y = indiaLightRest.y;
+          indiaLightStrength = 0.72;
+        } else {
+          const lightEase = 1 - Math.exp(-dt * 4.5);
+          indiaLightCurrent.x += (indiaLightTarget.x - indiaLightCurrent.x) * lightEase;
+          indiaLightCurrent.y += (indiaLightTarget.y - indiaLightCurrent.y) * lightEase;
+          indiaLightStrength += (targetLightStrength - indiaLightStrength) * lightEase;
+        }
+        uniforms.uIndiaLightPos.value.set(indiaLightCurrent.x, indiaLightCurrent.y);
+        uniforms.uIndiaLightStrength.value = indiaLightStrength;
+
+        // Up to two active click ripples (Hero portrait only).
         for (let r = rippleList.length - 1; r >= 0; r -= 1) {
           if (elapsed - rippleList[r].start > RIPPLE_LIFE) rippleList.splice(r, 1);
         }
         for (let i = 0; i < 2; i += 1) {
           const slot = uniforms.uRipples.value[i];
-          const ripple = rippleList[i];
+          const ripple = onIndia ? undefined : rippleList[i];
           if (ripple) slot.set(ripple.x, ripple.y, elapsed - ripple.start, 1);
           else slot.set(0, 0, 0, 0);
         }
 
-        updateTransforms(elapsed, dt);
+        updateTransforms(elapsed, dt, morphIndia);
 
         uniforms.uTime.value = elapsed;
         uniforms.uEntrance.value = reducedMotion ? 10 : elapsed;
-        uniforms.uMorph.value = morph;
-        uniforms.uGlobeSpin.value = elapsed * 0.085 + sp * 0.9;
+        uniforms.uMorph.value = morphGlobe;
+        uniforms.uScrollIndia.value = morphIndia;
+        uniforms.uGlobeSpin.value = elapsed * 0.085 + clamp(sp, 0, 1.4) * 0.9;
 
-        if (labelsLive) applyScrollState(sp);
+        // Sync 3D Z-axis Mumbai pin extension/retraction & bold "Mumbai" label with intro + outro.
+        const pinOpacity = smoothstep(0.55, 0.88, morphIndia) * (1 - indiaOutro);
+        const pinExtend = reducedMotion ? pinOpacity : smoothstep(0.55, 0.90, morphIndia) * (1 - indiaOutro);
+        pinLineUniforms.uOpacity.value = pinOpacity;
+        pinDotUniforms.uOpacity.value = pinOpacity;
+        mumbaiLine.visible = pinOpacity > 0.002;
+        mumbaiDots.visible = pinOpacity > 0.002;
+
+        if (pinOpacity > 0.002) {
+          setPinExtension(pinExtend);
+          portraitGroup.updateMatrixWorld(true);
+          pinTipWorld.copy(pinTipLocal).applyMatrix4(portraitGroup.matrixWorld).project(camera);
+          const sx = (pinTipWorld.x * 0.5 + 0.5) * stageWidth;
+          const sy = (-pinTipWorld.y * 0.5 + 0.5) * stageHeight;
+          const pinBlur = reducedMotion ? 0 : (1 - pinOpacity) * 4.5;
+          mumbaiLabel.style.opacity = pinOpacity.toFixed(3);
+          mumbaiLabel.style.filter = pinBlur > 0.05 ? `blur(${pinBlur.toFixed(2)}px)` : 'none';
+          mumbaiLabel.style.transform = `translate3d(${sx.toFixed(1)}px, ${(sy - 14).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        } else {
+          mumbaiLabel.style.opacity = '0';
+        }
+
+        if (labelsLive) applyScrollState(sp, morphIndia);
 
         renderer.render(scene, camera);
         comet.update(dt, reducedMotion);
@@ -624,7 +928,7 @@ export function ParticlePortraitHero() {
         stage.classList.add('is-ready');
         if (reducedMotion) {
           entranceDone = true;
-          updateTransforms(0, 0.016);
+          updateTransforms(0, 0.016, 0);
           renderer.render(scene, camera);
         }
         startLoop();
@@ -663,6 +967,10 @@ export function ParticlePortraitHero() {
       comet.dispose();
       geometry?.dispose();
       dotMaterial?.dispose();
+      pinLineGeo?.dispose();
+      pinLineMat?.dispose();
+      pinDotGeo?.dispose();
+      pinDotMat?.dispose();
       renderer.dispose();
     };
   }, []);
@@ -679,7 +987,7 @@ export function ParticlePortraitHero() {
             className="arc-labels__svg"
             ref={arcSvgRef}
             viewBox="0 0 1440 900"
-            preserveAspectRatio="none"
+            preserveAspectRatio="xMidYMid meet"
           >
             <defs>
               <path id="arc-left-path" ref={arcLeftPathRef} d="" />
@@ -715,12 +1023,24 @@ export function ParticlePortraitHero() {
           </div>
         </div>
 
+        <div className="india-label" ref={indiaLabelRef}>
+          <p className="india-label__title" ref={indiaTitleRef}>
+            Based in India
+          </p>
+        </div>
+
+        <span className="mumbai-label" ref={mumbaiLabelRef} aria-hidden="true">
+          Mumbai
+        </span>
+
         <p className="stage__status" ref={statusRef} role="status" aria-live="polite" />
       </div>
 
       <main className="scroll">
         <section className="panel" aria-label="Kavya Chaudhari, AI and Web Engineer" />
         <section className="panel" aria-label="Available everywhere, working globally" />
+        <section className="panel" aria-label="Based in India, Mumbai" />
+        <section className="panel panel--outro" aria-hidden="true" />
       </main>
     </>
   );

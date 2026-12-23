@@ -2,20 +2,15 @@ export const VERTEX_SHADER = /* glsl */ `
   attribute vec3 aStart;
   attribute vec3 aGlobe;
   attribute vec3 aScatter;
-  attribute float aTone;
-  attribute float aAlpha;
-  attribute float aSize;
-  attribute float aSoft;
-  attribute float aDelay;
-  attribute float aDuration;
-  attribute float aSwirl;
-  attribute float aArc;
-  attribute float aPhase;
-  attribute float aMorphDelay;
+  attribute vec3 aPositionIndia;
+  attribute vec4 aSurface; // x: tone, y: alpha, z: size, w: softness
+  attribute vec4 aAnim;    // x: delay, y: duration, z: swirl, w: arc
+  attribute vec4 aMeta;    // x: phase, y: morphDelay, z: indiaTone, w: indiaAlpha
 
   uniform float uTime;
   uniform float uEntrance;
   uniform float uMorph;
+  uniform float uScrollIndia;
   uniform vec2 uHover;
   uniform float uHoverStrength;
   uniform float uHoverRadius;
@@ -27,16 +22,40 @@ export const VERTEX_SHADER = /* glsl */ `
   uniform float uGlobeRadius;
   uniform float uGlobeSpin;
   uniform float uGlobeY;
+  uniform float uIndiaScale;
+  uniform float uIndiaX;
+  uniform float uIndiaY;
+  uniform float uIndiaTilt;
+  uniform vec2 uIndiaLightPos;
+  uniform float uIndiaLightRadius;
+  uniform float uIndiaLightStrength;
   uniform float uDpr;
   uniform float uMotion;
 
   varying float vTone;
   varying float vAlpha;
   varying float vHeat;
+  varying float vSpotlight;
   varying float vSoft;
+  varying float vIndiaMix;
 
   void main() {
-    // Entrance: smooth swirl from a loose shell into the portrait lattice.
+    float aTone = aSurface.x;
+    float aAlpha = aSurface.y;
+    float aSize = aSurface.z;
+    float aSoft = aSurface.w;
+
+    float aDelay = aAnim.x;
+    float aDuration = aAnim.y;
+    float aSwirl = aAnim.z;
+    float aArc = aAnim.w;
+
+    float aPhase = aMeta.x;
+    float aMorphDelay = aMeta.y;
+    float aIndiaTone = aMeta.z;
+    float aIndiaAlpha = aMeta.w;
+
+    // Stage 1: Entrance swirl from a loose shell into the portrait lattice.
     float pEnt = clamp((uEntrance - aDelay) / aDuration, 0.0, 1.0);
     float eEnt = 1.0 - pow(1.0 - pEnt, 3.0);
     float th = aSwirl * (1.0 - eEnt);
@@ -50,47 +69,9 @@ export const VERTEX_SHADER = /* glsl */ `
     vec3 pos = mix(startPos, position, eEnt);
     pos.y += sin(3.14159265 * eEnt) * aArc;
 
-    // Hover: gentle radial shimmer and micro-scatter without punching a hole.
-    float heat = 0.0;
-    if (uHoverStrength > 0.001) {
-      vec2 d = pos.xy - uHover;
-      float d2 = dot(d, d);
-      float r2 = uHoverRadius * uHoverRadius;
-      if (d2 < r2) {
-        float f = 1.0 - d2 / r2;
-        float g = f * f * uHoverStrength;
-        vec2 dir = d * inversesqrt(d2 + 0.0001);
-        vec2 perp = vec2(-dir.y, dir.x);
-        float swirl = (aPhase - 0.5) * 2.0;
-        pos.xy += (dir * 0.007 + perp * swirl * 0.022) * g;
-        pos.z += g * 0.065;
-        heat = max(heat, g * (0.55 + 0.45 * aPhase));
-      }
-    }
-
-    // Click pulse: subtle radial ripple wave across the lattice.
-    for (int i = 0; i < 2; i++) {
-      vec4 rp = uRipples[i];
-      if (rp.w > 0.001) {
-        float age = rp.z;
-        float ring = uRippleSpeed * age + 0.03;
-        vec2 d = pos.xy - rp.xy;
-        float dist = length(d) + 0.00001;
-        if (abs(dist - ring) < uRippleWidth * 4.0) {
-          float bw = uRippleWidth * (0.82 + 0.55 * (1.0 - age / uRippleLife));
-          float band = exp(-pow((dist - ring) / bw, 2.0));
-          float fade = pow(max(1.0 - age / uRippleLife, 0.0), 1.6);
-          float push = uRippleAmp * band * fade * rp.w;
-          pos.xy += (d / dist) * push;
-          pos.z += push * 0.3;
-          heat = max(heat, band * fade * rp.w * 0.72);
-        }
-      }
-    }
-
-    // Scroll-to-globe morph driven by uMorph (from single lerped scroll value).
+    // Stage 2: Scroll-to-globe morph.
     float pm = clamp((uMorph - aMorphDelay) / 0.72, 0.0, 1.0);
-    float em = pm * pm * (3.0 - 2.0 * pm);
+    float emGlobe = pm * pm * (3.0 - 2.0 * pm);
     float ga = uGlobeSpin;
     float gc = cos(ga);
     float gs = sin(ga);
@@ -100,9 +81,83 @@ export const VERTEX_SHADER = /* glsl */ `
       -aGlobe.x * gs + aGlobe.z * gc
     );
     vec3 gp = gn * uGlobeRadius + vec3(0.0, uGlobeY, 0.0);
-    float arcM = sin(3.14159265 * em);
-    vec3 finalPos = mix(pos, gp, em) + aScatter * arcM;
-    finalPos.z += arcM * 0.2;
+    float arcM = sin(3.14159265 * emGlobe);
+    vec3 globeStagePos = mix(pos, gp, emGlobe) + aScatter * arcM;
+    globeStagePos.z += arcM * 0.2;
+
+    // Stage 3: Scroll-to-India organic stipple map (tilted gently backward).
+    float pi = clamp((uScrollIndia - aMorphDelay * 0.75) / 0.75, 0.0, 1.0);
+    float emIndia = pi * pi * (3.0 - 2.0 * pi);
+
+    float tiltX = uIndiaTilt;
+    float cx = cos(tiltX);
+    float sx = sin(tiltX);
+    vec3 ipLocal = aPositionIndia * uIndiaScale;
+    vec3 ipTilted = vec3(
+      ipLocal.x,
+      ipLocal.y * cx - ipLocal.z * sx,
+      ipLocal.y * sx + ipLocal.z * cx
+    );
+    ipTilted.x += uIndiaX;
+    ipTilted.y += uIndiaY;
+
+    float arcI = sin(3.14159265 * emIndia);
+    vec3 finalPos = mix(globeStagePos, ipTilted, emIndia) + aScatter * arcI * 0.45;
+    finalPos.z += arcI * 0.14;
+
+    // Displacement is strictly disabled on India map (uScrollIndia > 0.3).
+    float canDisplace = 1.0 - smoothstep(0.18, 0.30, uScrollIndia);
+    float isIndiaMode = smoothstep(0.25, 0.72, uScrollIndia);
+
+    float heat = 0.0;
+    float spotlight = 0.0;
+
+    if (canDisplace > 0.001 && uHoverStrength > 0.001) {
+      vec2 d = finalPos.xy - uHover;
+      float d2 = dot(d, d);
+      float r2 = uHoverRadius * uHoverRadius;
+      if (d2 < r2) {
+        float f = 1.0 - d2 / r2;
+        float g = f * f * uHoverStrength;
+
+        // Hero portrait: soft radial shimmer & gentle depth lift.
+        vec2 dir = d * inversesqrt(d2 + 0.0001);
+        vec2 perp = vec2(-dir.y, dir.x);
+        float swirl = (aPhase - 0.5) * 2.0;
+        finalPos.xy += (dir * 0.007 + perp * swirl * 0.022) * g * canDisplace;
+        finalPos.z += g * 0.065 * canDisplace;
+        heat = max(heat, g * (0.55 + 0.45 * aPhase) * canDisplace);
+      }
+    }
+
+    // Broad, sweeping regional illumination wave across the solid locked India map.
+    if (isIndiaMode > 0.001 && uIndiaLightStrength > 0.001) {
+      float lightDist = length(finalPos.xy - uIndiaLightPos) / max(uIndiaLightRadius, 0.001);
+      float region = 1.0 - smoothstep(0.0, 1.0, clamp(lightDist, 0.0, 1.0));
+      spotlight = pow(region, 1.2) * uIndiaLightStrength * isIndiaMode;
+    }
+
+    // Subtle click ripple wave — Hero portrait only.
+    if (canDisplace > 0.001) {
+      for (int i = 0; i < 2; i++) {
+        vec4 rp = uRipples[i];
+        if (rp.w > 0.001) {
+          float age = rp.z;
+          float ring = uRippleSpeed * age + 0.03;
+          vec2 d = finalPos.xy - rp.xy;
+          float dist = length(d) + 0.00001;
+          if (abs(dist - ring) < uRippleWidth * 4.0) {
+            float bw = uRippleWidth * (0.82 + 0.55 * (1.0 - age / uRippleLife));
+            float band = exp(-pow((dist - ring) / bw, 2.0));
+            float fade = pow(max(1.0 - age / uRippleLife, 0.0), 1.6);
+            float push = uRippleAmp * band * fade * rp.w * canDisplace;
+            finalPos.xy += (d / dist) * push;
+            finalPos.z += push * 0.3;
+            heat = max(heat, band * fade * rp.w * 0.72 * canDisplace);
+          }
+        }
+      }
+    }
 
     // Globe lighting: directional key light, subtle limb highlight, soft poles.
     vec3 lightDir = normalize(vec3(-0.48, 0.58, 0.66));
@@ -113,13 +168,21 @@ export const VERTEX_SHADER = /* glsl */ `
     float gTone = clamp(0.26 + 0.62 * light + 0.14 * rim, 0.0, 1.0);
     float gAlpha = facing * polar * clamp(0.36 + 0.64 * light + 0.18 * rim, 0.0, 1.0);
 
-    // Subtle organic shimmer during idle state.
+    // Combine portrait -> globe -> organic India stipple seamlessly.
     float shimmer = 1.0 + uMotion * 0.03 * sin(uTime * 1.15 + aPhase * 6.2831853);
-    float tone = mix(aTone, gTone, em);
-    float alpha = mix(aAlpha * shimmer, gAlpha, em);
-    float softness = mix(aSoft, 0.16, em);
+    float baseTone = mix(aTone, gTone, emGlobe);
+    float baseAlpha = mix(aAlpha * shimmer, gAlpha, emGlobe);
+    float baseSoft = mix(aSoft, 0.16, emGlobe);
 
-    // Gentle silver lift on hover shimmer and click ripple.
+    float iTone = clamp(aIndiaTone, 0.0, 1.0);
+    float iAlpha = clamp(aIndiaAlpha * 0.94 + spotlight * 0.44, 0.38, 1.0);
+    float iSoft = mix(0.16, 0.0, smoothstep(0.50, 0.90, aIndiaTone) * 0.55 + spotlight * 0.9);
+
+    float tone = mix(baseTone, iTone, emIndia);
+    float alpha = mix(baseAlpha, iAlpha, emIndia);
+    float softness = mix(baseSoft, iSoft, emIndia);
+
+    // Gentle silver lift on Hero hover/ripple.
     tone = mix(tone, min(1.0, tone + 0.15), heat);
     alpha = mix(alpha, min(1.0, alpha + 0.12), heat);
     softness = mix(softness, 0.0, clamp(heat * 0.85, 0.0, 1.0));
@@ -127,16 +190,21 @@ export const VERTEX_SHADER = /* glsl */ `
     vTone = clamp(tone, 0.0, 1.0);
     vAlpha = clamp(alpha, 0.0, 1.0);
     vHeat = clamp(heat, 0.0, 1.0);
+    vSpotlight = clamp(spotlight, 0.0, 1.0);
     vSoft = clamp(softness, 0.0, 1.0);
+    vIndiaMix = emIndia;
 
     vec4 mv = modelViewMatrix * vec4(finalPos, 1.0);
     gl_Position = projectionMatrix * mv;
 
-    // Evenly luminous crisp pinpoints: 1.2 - 2.0 CSS px.
+    // Razor-sharp tiny pinpoints:
+    // - Hero/Globe: 1.2 - 2.0 CSS px
+    // - India organic stipple: razor-sharp 0.92 - 1.54 CSS px, +0.40px gentle lift under sweeping light
     float persp = 10.0 / max(-mv.z, 0.5);
-    float baseSize = mix(aSize, 1.26 + 0.58 * gTone, em);
-    float size = baseSize * (1.0 + 0.08 * heat);
-    gl_PointSize = clamp(size * persp, 1.2, 2.0) * uDpr;
+    float globeSize = 1.26 + 0.58 * gTone;
+    float heroGlobePt = clamp(mix(aSize, globeSize, emGlobe) * (1.0 + 0.08 * heat) * persp, 1.2, 2.0);
+    float indiaPt = clamp((0.92 + 0.62 * aIndiaTone + spotlight * 0.40) * persp, 0.92, 2.02);
+    gl_PointSize = mix(heroGlobePt, indiaPt, emIndia) * uDpr;
   }
 `;
 
@@ -144,31 +212,103 @@ export const FRAGMENT_SHADER = /* glsl */ `
   varying float vTone;
   varying float vAlpha;
   varying float vHeat;
+  varying float vSpotlight;
   varying float vSoft;
+  varying float vIndiaMix;
 
   void main() {
     vec2 q = gl_PointCoord - 0.5;
     float d = length(q) * 2.0;
 
-    // Crisp circular pinpoints across the face; gently softer on lower edges/hair.
-    float innerEdge = mix(0.76, 0.54, vSoft);
+    // Razor-sharp circular pinpoints with clean anti-aliased edge (no bloom/halo).
+    float innerEdge = mix(0.76, 0.52, vSoft);
     float edge = 1.0 - smoothstep(innerEdge, 0.99, d);
     if (edge <= 0.001) discard;
 
-    // Luminous matte-silver ramp (never disappears into #18191c):
-    //   0.00 -> #7e8188 (minimum floor: dimmest neck/shoulder dot)
-    //   0.48 -> #b5b8c0 (upper neck/shoulder/chest highlights)
-    //   0.64 -> #c8cad0 (facial mid-shadow)
-    //   1.00 -> #f2f2f5 (bright focal face highlights)
-    vec3 floorCol = vec3(0.494, 0.506, 0.533);
-    vec3 highlight = vec3(0.949, 0.949, 0.961);
-    vec3 glint = vec3(0.980, 0.984, 0.992);
+    // Portrait/Globe ramp: #80848c -> #f2f2f5
+    vec3 pgFloor = vec3(0.502, 0.518, 0.549);
+    vec3 pgHigh = vec3(0.949, 0.949, 0.961);
+    vec3 pgCol = mix(pgFloor, pgHigh, vTone);
 
-    vec3 col = mix(floorCol, highlight, vTone);
-    col = mix(col, glint, clamp(vHeat * 0.34, 0.0, 0.34));
+    // Clearly legible resting India stipple ramp: #7c8088 -> #a6aab2
+    vec3 indiaRestLow = vec3(0.486, 0.502, 0.533);
+    vec3 indiaRestHigh = vec3(0.651, 0.667, 0.698);
+    vec3 indiaRestCol = mix(indiaRestLow, indiaRestHigh, vTone);
 
-    // Guarantee a solid visibility floor for every dot inside the silhouette.
+    // Crisp bright illuminated white ramp: #f0f2f5 -> #ffffff
+    vec3 indiaLitLow = vec3(0.941, 0.949, 0.961);
+    vec3 pureWhite = vec3(1.0, 1.0, 1.0);
+    vec3 indiaLitCol = mix(indiaLitLow, pureWhite, clamp(vTone * 0.8 + 0.2, 0.0, 1.0));
+    vec3 indiaCol = mix(indiaRestCol, indiaLitCol, clamp(vSpotlight * 1.06, 0.0, 1.0));
+
+    vec3 col = mix(pgCol, indiaCol, vIndiaMix);
+    col = mix(col, pureWhite, clamp(vHeat * 0.34, 0.0, 0.34));
+
     float outAlpha = clamp(edge * max(vAlpha, 0.0), 0.0, 1.0);
     gl_FragColor = vec4(col, outAlpha);
+  }
+`;
+
+/* 3D Z-axis line rising perpendicular from Mumbai surface point -> white tip. */
+export const PIN_LINE_VERTEX = /* glsl */ `
+  attribute float aT;
+  varying float vT;
+
+  void main() {
+    vT = aT;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+export const PIN_LINE_FRAGMENT = /* glsl */ `
+  uniform float uOpacity;
+  varying float vT;
+
+  void main() {
+    // Subtle vertical gradient: rgba(255,255,255,0.25) at base -> #ffffff at tip.
+    float alpha = mix(0.25, 1.0, vT) * uOpacity;
+    if (alpha <= 0.004) discard;
+    gl_FragColor = vec4(1.0, 1.0, 1.0, alpha);
+  }
+`;
+
+/* Tiny crisp anchor dot on Mumbai surface + sharp dot at top tip. */
+export const PIN_DOT_VERTEX = /* glsl */ `
+  attribute float aSize;
+  attribute float aKind; // 0: glowing base anchor dot, 1: crisp tip dot
+  uniform float uDpr;
+  varying float vKind;
+
+  void main() {
+    vKind = aKind;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = aSize * uDpr;
+  }
+`;
+
+export const PIN_DOT_FRAGMENT = /* glsl */ `
+  uniform float uOpacity;
+  varying float vKind;
+
+  void main() {
+    vec2 q = gl_PointCoord - 0.5;
+    float d = length(q) * 2.0;
+
+    if (vKind < 0.5) {
+      // Subtle glowing anchor dot on Mumbai surface.
+      float core = 1.0 - smoothstep(0.24, 0.42, d);
+      float glow = exp(-d * d * 8.0) * 0.48;
+      float a = clamp((core + glow) * uOpacity, 0.0, 1.0);
+      if (a <= 0.004) discard;
+      gl_FragColor = vec4(1.0, 1.0, 1.0, a);
+      return;
+    }
+
+    // Bright razor-sharp pure white dot at the top tip with crisp micro-halo.
+    float core = 1.0 - smoothstep(0.56, 0.86, d);
+    float halo = exp(-d * d * 5.2) * 0.35;
+    float a = clamp((core + halo) * uOpacity, 0.0, 1.0);
+    if (a <= 0.004) discard;
+    gl_FragColor = vec4(1.0, 1.0, 1.0, a);
   }
 `;

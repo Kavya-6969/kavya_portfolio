@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #18191c;
-  --ink: #f2f2f5;
-  --mist: rgba(242, 242, 245, 0.62);
+  --bg: #1f1f22;
+  --ink: #f0f0f2;
+  --mist: rgba(240, 240, 242, 0.62);
   --font-sans:
     'Geist', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --pad-x: clamp(2rem, 8.5vw, 9.5rem);
@@ -197,6 +197,56 @@ html.has-comet ::-webkit-scrollbar-thumb {
   letter-spacing: 0.24em;
 }
 
+/* Section 3: India map editorial Title Case label tucked beside the eastern/central curve. */
+.india-label {
+  position: absolute;
+  top: 57%;
+  left: calc(50% + min(17vh, 14vw));
+  z-index: 4;
+  overflow: hidden;
+  padding: 0.12em 0.06em;
+  transform: translate3d(28px, calc(-50% + 14px), 0);
+  opacity: 0;
+  filter: blur(6px);
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+
+.india-label__title {
+  display: block;
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: clamp(1.05rem, 1.4vw, 1.35rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+/* Floating 3D-tracked Mumbai label anchored directly above the Z-axis pin tip. */
+.mumbai-label {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: clamp(1.1rem, 1.5vw, 1.35rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.015em;
+  text-shadow:
+    0 2px 12px rgba(15, 15, 18, 0.72),
+    0 0 2px rgba(15, 15, 18, 0.9);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity, filter;
+}
+
 /* Fallback line (shown only if WebGL is unavailable). */
 .stage__status {
   position: absolute;
@@ -229,6 +279,12 @@ html.has-comet ::-webkit-scrollbar-thumb {
   height: 100svh;
   min-height: 22rem;
   pointer-events: none;
+}
+
+.panel--outro {
+  height: 60vh;
+  height: 60svh;
+  min-height: 14rem;
 }
 
 /* Tall, narrow portrait screens: vertical side labels so the bust keeps breathing room. */
@@ -264,6 +320,14 @@ html.has-comet ::-webkit-scrollbar-thumb {
 
   .arc text {
     letter-spacing: 0.22em;
+  }
+
+  .india-label {
+    top: auto;
+    right: auto;
+    left: 50%;
+    bottom: clamp(2.6rem, 8vh, 4.5rem);
+    transform: translate3d(-50%, 14px, 0);
   }
 }
 
