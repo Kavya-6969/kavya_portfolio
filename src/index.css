@@ -77,6 +77,24 @@
   opacity: 1;
 }
 
+.stage.is-scroll-canvas .stage__canvas {
+  transition: none;
+}
+
+/* Section 4: GhostFibers full-bleed diagonal edge-to-edge layer (bottom-left -> top-right). */
+.wave-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 24px, 0) scale(1.02);
+  transform-origin: center center;
+  will-change: transform, opacity, filter;
+}
+
 /* Lightweight 2D comet cursor overlay (fine pointers only). */
 .stage__comet {
   position: absolute;
@@ -108,7 +126,8 @@ html.has-comet ::-webkit-scrollbar-thumb {
 
 .stage.is-failed .stage__canvas,
 .stage.is-failed .arc-labels,
-.stage.is-failed .hero-labels {
+.stage.is-failed .hero-labels,
+.stage.is-failed .about-bio {
   display: none;
 }
 
@@ -146,6 +165,8 @@ html.has-comet ::-webkit-scrollbar-thumb {
 }
 
 .hero-label--left {
+  display: block;
+  transform-origin: left center;
   transform: translate3d(-18px, 0, 0);
   transition:
     opacity 1.15s ease 0.3s,
@@ -153,6 +174,8 @@ html.has-comet ::-webkit-scrollbar-thumb {
 }
 
 .hero-label--right {
+  display: block;
+  transform-origin: right center;
   transform: translate3d(18px, 0, 0);
   transition:
     opacity 1.15s ease 0.3s,
@@ -167,6 +190,31 @@ html.has-comet ::-webkit-scrollbar-thumb {
 
 .hero-labels.is-live .hero-label {
   transition: none;
+}
+
+/* Section 2 (About): left-aligned 3-line bio rising in opposite the shifted bust. */
+.about-bio {
+  position: absolute;
+  left: var(--pad-x);
+  bottom: clamp(4.5rem, 16vh, 9.5rem);
+  z-index: 4;
+  max-width: 460px;
+  margin: 0;
+  color: #e8e8ec;
+  font-family: var(--font-sans);
+  font-size: clamp(0.95rem, 1.25vw, 1.15rem);
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: -0.005em;
+  text-align: left;
+  opacity: 0;
+  transform: translate3d(0, 60px, 0);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.about-bio__line {
+  display: block;
 }
 
 /* Curved arc labels hugging the rotating globe. */
@@ -192,8 +240,8 @@ html.has-comet ::-webkit-scrollbar-thumb {
 .arc text {
   fill: var(--ink);
   font-family: var(--font-sans);
-  font-size: clamp(0.62rem, 0.82vw, 0.8rem);
-  font-weight: 450;
+  font-size: clamp(0.64rem, 0.84vw, 0.82rem);
+  font-weight: 500;
   letter-spacing: 0.24em;
 }
 
@@ -215,12 +263,12 @@ html.has-comet ::-webkit-scrollbar-thumb {
 .india-label__title {
   display: block;
   margin: 0;
-  color: var(--ink);
+  color: #ffffff;
   font-family: var(--font-sans);
   font-size: clamp(1.05rem, 1.4vw, 1.35rem);
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.15;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.015em;
   white-space: nowrap;
   will-change: transform;
 }
@@ -245,6 +293,344 @@ html.has-comet ::-webkit-scrollbar-thumb {
   pointer-events: none;
   opacity: 0;
   will-change: transform, opacity, filter;
+}
+
+/* Section 4: minimal statement tucked into the open lower-right space beneath the diagonal ribbon. */
+.wave-tagline {
+  position: absolute;
+  top: 55%;
+  right: clamp(2.5rem, 7vw, 7rem);
+  z-index: 4;
+  width: min(420px, calc(100% - 4rem));
+  opacity: 0;
+  filter: blur(7px);
+  transform: translate3d(0, 24px, 0);
+  pointer-events: none;
+  text-align: right;
+  will-change: transform, opacity, filter;
+}
+
+.wave-tagline__text {
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: clamp(1.25rem, 2.2vw, 2rem);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  text-shadow:
+    0 2px 18px rgba(18, 18, 22, 0.85),
+    0 1px 4px rgba(18, 18, 22, 0.92);
+}
+
+/* Selected Works overlay: flat, crisp cards gliding LEFT -> RIGHT above the diagonal ribbon. */
+.works-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.works-eyebrow {
+  position: absolute;
+  top: clamp(1.9rem, 4.4vh, 3.3rem);
+  left: clamp(1.5rem, 6vw, 5.5rem);
+  margin: 0;
+  color: #8c9098;
+  font-family: var(--font-sans);
+  font-size: clamp(0.68rem, 0.78vw, 0.78rem);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.works-viewport {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  perspective: 1200px;
+  pointer-events: none;
+}
+
+.works-track {
+  display: flex;
+  flex: 0 0 auto;
+  width: max-content;
+  /* Reverse flex order so PROJECTS[0] enters FIRST from the left edge as the track glides left -> right. */
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: clamp(3.5rem, 13vw, 13rem);
+  transform: translate3d(-120%, 0, 0);
+  transform-origin: center center;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.works-card {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  width: min(55vw, calc(58svh * 16 / 9));
+  color: inherit;
+  text-decoration: none;
+  pointer-events: none;
+  cursor: inherit;
+}
+
+.works-layer.is-interactive .works-card {
+  pointer-events: auto;
+}
+
+.works-card__frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #141417;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
+}
+
+.works-card__video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #141417;
+}
+
+.works-card__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.78rem;
+  padding: 0 0.1rem;
+  font-family: var(--font-sans);
+  font-size: clamp(0.86rem, 1.02vw, 0.98rem);
+  line-height: 1.25;
+}
+
+.works-card__title {
+  color: #f2f2f5;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+
+.works-card__year {
+  color: #80848c;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.works-closing {
+  position: absolute;
+  top: 50%;
+  left: 6%;
+  max-width: min(460px, calc(100% - 12%));
+  margin: 0;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: clamp(1.35rem, 2.35vw, 2.2rem);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  text-shadow:
+    0 2px 18px rgba(18, 18, 22, 0.85),
+    0 1px 4px rgba(18, 18, 22, 0.92);
+  opacity: 0;
+  filter: blur(6px);
+  transform: translate3d(-18px, -50%, 0);
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+
+/* Final footer CTA rising cleanly from the bottom edge below the centered spinning vortex. */
+.get-in-touch {
+  position: absolute;
+  bottom: clamp(2.4rem, 6.8vh, 4.5rem);
+  left: 50%;
+  z-index: 5;
+  display: inline-block;
+  padding: 0.45rem 0.25rem;
+  color: #f2f2f5;
+  font-family: var(--font-sans);
+  font-size: clamp(0.76rem, 0.92vw, 0.88rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  opacity: 0;
+  filter: blur(4px);
+  transform: translate3d(-50%, 26px, 0);
+  pointer-events: none;
+  cursor: inherit;
+  transition: color 0.25s ease;
+  will-change: transform, opacity, filter;
+}
+
+.get-in-touch::after {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin-top: 0.5rem;
+  background: rgba(255, 255, 255, 0.36);
+  transform: scaleX(0.38);
+  transform-origin: center;
+  transition: transform 0.35s var(--ease-out), background-color 0.25s ease;
+}
+
+.get-in-touch.is-interactive {
+  pointer-events: auto;
+}
+
+.get-in-touch:hover {
+  color: #ffffff;
+}
+
+.get-in-touch:hover::after {
+  background: rgba(255, 255, 255, 0.92);
+  transform: scaleX(1);
+}
+
+/* Final Contact Section: stippled dotted rectangular frame + centered details. */
+.contact-dots-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.contact-box {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.85rem, 2.1vh, 1.45rem);
+  width: min(calc(100% - 104px), clamp(360px, 62vw, 920px));
+  padding: clamp(1.4rem, 3.4vh, 2.6rem) clamp(1.25rem, 3.2vw, 2.8rem);
+  text-align: center;
+  opacity: 0;
+  filter: blur(5px);
+  transform: translate3d(-50%, calc(-50% + 90px), 0);
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+}
+
+.contact-box__eyebrow {
+  margin: 0;
+  color: #8f939c;
+  font-family: var(--font-sans);
+  font-size: clamp(0.72rem, 0.88vw, 0.86rem);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.contact-box__email {
+  display: inline-block;
+  color: #f4f4f6;
+  font-family: var(--font-sans);
+  font-size: clamp(1.12rem, 3.05vw, 3rem);
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+  white-space: nowrap;
+  pointer-events: none;
+  cursor: inherit;
+  transition: color 0.24s ease, opacity 0.24s ease;
+}
+
+.contact-box__alt {
+  margin: 0;
+  color: #9b9fa7;
+  font-family: var(--font-sans);
+  font-size: clamp(0.98rem, 1.38vw, 1.24rem);
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+}
+
+.contact-box__linkedin {
+  display: inline-block;
+  padding: 0.1rem 0.1rem;
+  color: #f4f4f6;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(244, 244, 246, 0.62);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  pointer-events: none;
+  cursor: inherit;
+  transition: color 0.22s ease, text-decoration-color 0.22s ease;
+}
+
+.contact-box.is-interactive .contact-box__email,
+.contact-box.is-interactive .contact-box__linkedin {
+  pointer-events: auto;
+}
+
+.contact-box__email:hover {
+  color: #ffffff;
+}
+
+.contact-box__linkedin:hover {
+  color: #ffffff;
+  text-decoration-color: rgba(255, 255, 255, 0.96);
+}
+
+.site-footer {
+  position: absolute;
+  bottom: clamp(1.25rem, 3.2vh, 2.1rem);
+  left: clamp(1.5rem, 5vw, 4rem);
+  z-index: 5;
+  margin: 0;
+  color: #6e7178;
+  font-family: var(--font-sans);
+  font-size: clamp(0.64rem, 0.72vw, 0.72rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+@media (max-width: 440px) {
+  .contact-box {
+    width: calc(100% - 76px);
+  }
+  .contact-box__email {
+    font-size: 0.96rem;
+  }
+  .contact-box__alt {
+    font-size: 0.9rem;
+  }
 }
 
 /* Fallback line (shown only if WebGL is unavailable). */
@@ -272,13 +658,29 @@ html.has-comet ::-webkit-scrollbar-thumb {
 .scroll {
   position: relative;
   z-index: 2;
+  pointer-events: none;
 }
 
 .panel {
-  height: 100vh;
-  height: 100svh;
+  height: 180vh;
+  height: 180svh;
   min-height: 22rem;
   pointer-events: none;
+}
+
+.panel--wave {
+  height: 720vh;
+  height: 720svh;
+}
+
+.panel--vortex-exit {
+  height: 575vh;
+  height: 575svh;
+}
+
+.panel--contact {
+  height: 575vh;
+  height: 575svh;
 }
 
 .panel--outro {
@@ -318,6 +720,22 @@ html.has-comet ::-webkit-scrollbar-thumb {
     transform: translate3d(-14px, 0, 0);
   }
 
+  .about-bio {
+    left: 50%;
+    bottom: clamp(2.6rem, 8vh, 4.75rem);
+    width: min(26rem, calc(100% - 2.75rem));
+    max-width: none;
+    transform: translate3d(-50%, 44px, 0);
+  }
+
+  .about-bio__line {
+    display: inline;
+  }
+
+  .about-bio__line + .about-bio__line::before {
+    content: ' ';
+  }
+
   .arc text {
     letter-spacing: 0.22em;
   }
@@ -328,6 +746,35 @@ html.has-comet ::-webkit-scrollbar-thumb {
     left: 50%;
     bottom: clamp(2.6rem, 8vh, 4.5rem);
     transform: translate3d(-50%, 14px, 0);
+  }
+
+  .wave-layer {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .wave-tagline {
+    top: auto;
+    right: auto;
+    bottom: clamp(3rem, 10vh, 5.5rem);
+    left: 50%;
+    width: min(22rem, calc(100% - 3rem));
+    text-align: center;
+    transform: translate3d(-50%, 20px, 0);
+  }
+
+  .works-card {
+    width: 84vw;
+  }
+
+  .works-track {
+    gap: 16vw;
+  }
+
+  .works-closing {
+    left: 7%;
+    max-width: 82vw;
   }
 }
 

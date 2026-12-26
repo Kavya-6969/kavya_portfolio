@@ -16,8 +16,8 @@ function makeCometSprite(): HTMLCanvasElement {
   const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
   grad.addColorStop(0.16, 'rgba(255, 255, 255, 0.85)');
-  grad.addColorStop(0.42, 'rgba(228, 234, 255, 0.24)');
-  grad.addColorStop(1, 'rgba(206, 216, 255, 0)');
+  grad.addColorStop(0.42, 'rgba(255, 255, 255, 0.24)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   return sprite;
@@ -26,6 +26,7 @@ function makeCometSprite(): HTMLCanvasElement {
 export interface CometCursorController {
   readonly enabled: boolean;
   setTarget(clientX: number, clientY: number): void;
+  setRing(active: boolean): void;
   stop(): void;
   resize(width: number, height: number, dpr: number): void;
   update(dt: number, reducedMotion: boolean): void;
@@ -50,6 +51,8 @@ export function createCometCursor(canvas: HTMLCanvasElement): CometCursorControl
   let active = false;
   let started = false;
   let dirty = false;
+  let ringTarget = 0;
+  let ringMix = 0;
   let width = 1;
   let height = 1;
 
@@ -72,9 +75,14 @@ export function createCometCursor(canvas: HTMLCanvasElement): CometCursorControl
       active = true;
     },
 
+    setRing(ringActive: boolean): void {
+      ringTarget = ringActive ? 1 : 0;
+    },
+
     stop(): void {
       active = false;
       started = false;
+      ringTarget = 0;
     },
 
     resize(nextWidth: number, nextHeight: number, dpr: number): void {
@@ -119,30 +127,40 @@ export function createCometCursor(canvas: HTMLCanvasElement): CometCursorControl
         prevY = node.y;
       }
 
+      if (reducedMotion) {
+        ringMix = ringTarget;
+      } else {
+        ringMix += (ringTarget - ringMix) * (1 - Math.exp(-dt * 14));
+        if (Math.abs(ringTarget - ringMix) < 0.002) ringMix = ringTarget;
+      }
+      const cometAlpha = 1 - ringMix;
+
       ctx.clearRect(0, 0, width, height);
       dirty = true;
       ctx.globalCompositeOperation = 'lighter';
 
-      if (!reducedMotion) {
+      const headScale = 1.42;
+
+      if (!reducedMotion && cometAlpha > 0.01) {
         // Soft tapering halo trail.
         for (let i = COMET_TRAIL - 1; i >= 0; i -= 1) {
           const node = trail[i];
           const t = 1 - i / (COMET_TRAIL - 1);
-          const radius = 0.9 + 14 * Math.pow(t, 1.75);
-          ctx.globalAlpha = 0.02 + 0.42 * Math.pow(t, 2.0);
+          const radius = (0.9 + 14 * Math.pow(t, 1.75)) * headScale;
+          ctx.globalAlpha = (0.02 + 0.42 * Math.pow(t, 2.0)) * cometAlpha;
           ctx.drawImage(sprite, node.x - radius, node.y - radius, radius * 2, radius * 2);
         }
 
         // Crisp tapering core thread.
-        ctx.strokeStyle = 'rgba(244, 247, 255, 0.92)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         for (let i = COMET_TRAIL - 1; i >= 1; i -= 1) {
           const a = trail[i];
           const b = trail[i - 1];
           const t = 1 - i / (COMET_TRAIL - 1);
-          ctx.globalAlpha = 0.05 + 0.48 * Math.pow(t, 1.45);
-          ctx.lineWidth = 0.45 + 1.25 * t;
+          ctx.globalAlpha = (0.05 + 0.48 * Math.pow(t, 1.45)) * cometAlpha;
+          ctx.lineWidth = (0.45 + 1.25 * t) * 1.35;
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(b.x, b.y);
@@ -154,11 +172,39 @@ export function createCometCursor(canvas: HTMLCanvasElement): CometCursorControl
         ctx.stroke();
       }
 
-      // Sleek tiny white dot head.
-      ctx.globalAlpha = 0.85;
-      ctx.drawImage(sprite, head.x - 7, head.y - 7, 14, 14);
-      ctx.globalAlpha = 1;
-      ctx.drawImage(sprite, head.x - 2.6, head.y - 2.6, 5.2, 5.2);
+      if (cometAlpha > 0.01) {
+        // Crisp glowing white dot head and soft outer halo.
+        const haloRadius = 7 * headScale;
+        const dotRadius = 2.6 * headScale;
+        ctx.globalAlpha = 0.85 * cometAlpha;
+        ctx.drawImage(
+          sprite,
+          head.x - haloRadius,
+          head.y - haloRadius,
+          haloRadius * 2,
+          haloRadius * 2,
+        );
+        ctx.globalAlpha = cometAlpha;
+        ctx.drawImage(sprite, head.x - dotRadius, head.y - dotRadius, dotRadius * 2, dotRadius * 2);
+      }
+
+      if (ringMix > 0.01) {
+        const ringRadius = 10 + 18 * ringMix;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = ringMix * 0.42;
+        ctx.strokeStyle = 'rgba(18, 18, 22, 1)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = ringMix * 0.96;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 1)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     },
 
     dispose(): void {

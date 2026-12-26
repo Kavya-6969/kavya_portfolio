@@ -420,3 +420,4 @@ export function buildIndiaMapData(totalPoints: number, seed = 42): IndiaMapData 
     aspect: spanX / Math.max(1e-6, spanY),
   };
 }
+

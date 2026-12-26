@@ -1,5 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { GhostFibers } from './GhostFibers';
+import { SelectedWorks } from './SelectedWorks';
+import { createContactFrameDots } from './ContactFrameDots';
 import {
   buildPortraitData,
   clamp,
@@ -11,10 +14,20 @@ import {
   PORTRAIT_MASK_URL,
   smoothstep,
 } from '../portrait/buildPortraitData';
+import {
+  buildFibonacciGlobeGeometry,
+  createBinaryAtlas,
+  GLOBE_GLYPH_FRAGMENT,
+  GLOBE_GLYPH_VERTEX,
+  type BinaryAtlasHandle,
+} from '../portrait/binaryAtlas';
 import { createCometCursor } from '../portrait/cometCursor';
+import { PORTFOLIO_CONTENT } from '../portrait/content';
 import { buildIndiaMapData } from '../portrait/indiaMap';
 import {
   FRAGMENT_SHADER,
+  GLOBE_HALO_FRAGMENT,
+  GLOBE_HALO_VERTEX,
   PIN_DOT_FRAGMENT,
   PIN_DOT_VERTEX,
   PIN_LINE_FRAGMENT,
@@ -56,6 +69,7 @@ export function ParticlePortraitHero() {
   const heroLabelsRef = useRef<HTMLDivElement>(null);
   const heroLeftRef = useRef<HTMLSpanElement>(null);
   const heroRightRef = useRef<HTMLSpanElement>(null);
+  const aboutBioRef = useRef<HTMLParagraphElement>(null);
   const arcSvgRef = useRef<SVGSVGElement>(null);
   const arcLeftRef = useRef<SVGGElement>(null);
   const arcRightRef = useRef<SVGGElement>(null);
@@ -64,6 +78,25 @@ export function ParticlePortraitHero() {
   const indiaLabelRef = useRef<HTMLDivElement>(null);
   const indiaTitleRef = useRef<HTMLParagraphElement>(null);
   const mumbaiLabelRef = useRef<HTMLSpanElement>(null);
+  const waveLayerRef = useRef<HTMLDivElement>(null);
+  const waveTaglineRef = useRef<HTMLDivElement>(null);
+  const waveTaglineTextRef = useRef<HTMLParagraphElement>(null);
+  const wavePanelRef = useRef<HTMLDivElement>(null);
+  const waveScrollRef = useRef(0);
+  const vortexExitRef = useRef(0);
+  const contactProgressRef = useRef(0);
+  const worksLayerRef = useRef<HTMLDivElement>(null);
+  const worksEyebrowRef = useRef<HTMLParagraphElement>(null);
+  const worksTrackRef = useRef<HTMLDivElement>(null);
+  const worksClosingRef = useRef<HTMLParagraphElement>(null);
+  const getInTouchRef = useRef<HTMLAnchorElement>(null);
+  const contactCanvasRef = useRef<HTMLCanvasElement>(null);
+  const contactBoxRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLParagraphElement>(null);
+  const cardHoverCallbackRef = useRef<(hovered: boolean) => void>(() => {});
+  const ctaHoverCallbackRef = useRef<(hovered: boolean) => void>(() => {});
+  const contactHoverCallbackRef = useRef<(hovered: boolean) => void>(() => {});
+  const [waveActive, setWaveActive] = useState(false);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -73,6 +106,7 @@ export function ParticlePortraitHero() {
     const heroLabels = heroLabelsRef.current;
     const heroLeft = heroLeftRef.current;
     const heroRight = heroRightRef.current;
+    const aboutBio = aboutBioRef.current;
     const arcSvg = arcSvgRef.current;
     const arcLeft = arcLeftRef.current;
     const arcRight = arcRightRef.current;
@@ -81,6 +115,17 @@ export function ParticlePortraitHero() {
     const indiaLabel = indiaLabelRef.current;
     const indiaTitle = indiaTitleRef.current;
     const mumbaiLabel = mumbaiLabelRef.current;
+    const waveLayer = waveLayerRef.current;
+    const waveTagline = waveTaglineRef.current;
+    const waveTaglineText = waveTaglineTextRef.current;
+    const worksLayer = worksLayerRef.current;
+    const worksEyebrow = worksEyebrowRef.current;
+    const worksTrack = worksTrackRef.current;
+    const worksClosing = worksClosingRef.current;
+    const getInTouch = getInTouchRef.current;
+    const contactCanvas = contactCanvasRef.current;
+    const contactBox = contactBoxRef.current;
+    const footer = footerRef.current;
 
     if (
       !stage ||
@@ -90,6 +135,7 @@ export function ParticlePortraitHero() {
       !heroLabels ||
       !heroLeft ||
       !heroRight ||
+      !aboutBio ||
       !arcSvg ||
       !arcLeft ||
       !arcRight ||
@@ -97,7 +143,18 @@ export function ParticlePortraitHero() {
       !arcRightPath ||
       !indiaLabel ||
       !indiaTitle ||
-      !mumbaiLabel
+      !mumbaiLabel ||
+      !waveLayer ||
+      !waveTagline ||
+      !waveTaglineText ||
+      !worksLayer ||
+      !worksEyebrow ||
+      !worksTrack ||
+      !worksClosing ||
+      !getInTouch ||
+      !contactCanvas ||
+      !contactBox ||
+      !footer
     ) {
       return;
     }
@@ -128,9 +185,40 @@ export function ParticlePortraitHero() {
 
     const isSoftwareGl = detectSoftwareGl(renderer);
     const comet = createCometCursor(cometCanvas);
+    const contactDots = createContactFrameDots(contactCanvas);
+    let cardHovered = false;
+    let ctaHovered = false;
+    let contactHovered = false;
+    let worksInteractive = false;
+    let ctaInteractive = false;
+    let contactInteractive = false;
+    const syncRingCursor = (): void => {
+      comet.setRing(
+        (cardHovered && worksInteractive) ||
+          (ctaHovered && ctaInteractive) ||
+          (contactHovered && contactInteractive),
+      );
+    };
+    cardHoverCallbackRef.current = (hovered: boolean): void => {
+      cardHovered = hovered;
+      syncRingCursor();
+    };
+    ctaHoverCallbackRef.current = (hovered: boolean): void => {
+      ctaHovered = hovered;
+      syncRingCursor();
+    };
+    contactHoverCallbackRef.current = (hovered: boolean): void => {
+      contactHovered = hovered;
+      syncRingCursor();
+    };
 
     let geometry: THREE.BufferGeometry | null = null;
     let dotMaterial: THREE.ShaderMaterial | null = null;
+    let haloGeo: THREE.PlaneGeometry | null = null;
+    let haloMat: THREE.ShaderMaterial | null = null;
+    let globeGlyphGeo: THREE.BufferGeometry | null = null;
+    let globeGlyphMat: THREE.ShaderMaterial | null = null;
+    let binaryAtlas: BinaryAtlasHandle | null = null;
     let pinLineGeo: THREE.BufferGeometry | null = null;
     let pinLineMat: THREE.ShaderMaterial | null = null;
     let pinDotGeo: THREE.BufferGeometry | null = null;
@@ -262,9 +350,70 @@ export function ParticlePortraitHero() {
       geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 16);
 
       const portraitGroup = new THREE.Group();
+      const haloUniforms = {
+        uOpacity: { value: 0 },
+        uGlow: { value: 0.6 },
+      };
+      haloGeo = new THREE.PlaneGeometry(2, 2);
+      haloMat = new THREE.ShaderMaterial({
+        uniforms: haloUniforms,
+        vertexShader: GLOBE_HALO_VERTEX,
+        fragmentShader: GLOBE_HALO_FRAGMENT,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const globeHalo = new THREE.Mesh(haloGeo, haloMat);
+      globeHalo.frustumCulled = false;
+      globeHalo.renderOrder = 0;
+      globeHalo.visible = false;
+      portraitGroup.add(globeHalo);
+
       const points = new THREE.Points(geometry, dotMaterial);
       points.frustumCulled = false;
+      points.renderOrder = 1;
       portraitGroup.add(points);
+
+      // Strictly monochrome binary ('0' & '1') Fibonacci sphere for the Globe stage only.
+      binaryAtlas = createBinaryAtlas(renderer.capabilities.getMaxAnisotropy());
+      binaryAtlas.refreshWhenFontReady();
+      globeGlyphGeo = buildFibonacciGlobeGeometry(1650);
+      const globeGlyphUniforms = {
+        uAtlas: { value: binaryAtlas.texture },
+        uTime: { value: 0 },
+        uGlyphTime: { value: 0 },
+        uGlobeRadius: { value: 1.6 },
+        uGlobeSpin: { value: 0 },
+        uGlobeY: { value: 0 },
+        uOpacity: { value: 0 },
+        uDpr: { value: 1 },
+        uSizeScale: { value: 1 },
+        uMotion: { value: reducedMotion ? 0 : 1 },
+        uHover: { value: new THREE.Vector2(0, 0) },
+        uHoverStrength: { value: 0 },
+        uHoverRadius: { value: 0.82 },
+        uRipples: {
+          value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)],
+        },
+        uRippleSpeed: { value: 1.95 },
+        uRippleWidth: { value: 0.34 },
+        uRippleLife: { value: RIPPLE_LIFE },
+      };
+      globeGlyphMat = new THREE.ShaderMaterial({
+        uniforms: globeGlyphUniforms,
+        vertexShader: GLOBE_GLYPH_VERTEX,
+        fragmentShader: GLOBE_GLYPH_FRAGMENT,
+        transparent: true,
+        blending: THREE.NormalBlending,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const globeGlyphPoints = new THREE.Points(globeGlyphGeo, globeGlyphMat);
+      globeGlyphPoints.frustumCulled = false;
+      globeGlyphPoints.renderOrder = 2;
+      globeGlyphPoints.visible = false;
+      portraitGroup.add(globeGlyphPoints);
 
       // 3D Z-axis line rising perpendicular from Mumbai surface + base/tip dots.
       const pinPositions = new Float32Array(6);
@@ -378,8 +527,16 @@ export function ParticlePortraitHero() {
       let lastTime = 0;
       let clockStart = 0;
       let entranceDone = reducedMotion;
-      let scrollEased = clamp(window.scrollY / Math.max(1, window.innerHeight), 0, 2.6);
+      const initMaxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight,
+      );
+      let scrollEased = clamp((window.scrollY / initMaxScroll) * 13.0, 0, 13.0);
+      let prevScrollEased = scrollEased;
+      let scrollTilt = 0;
+      let dotsMouseActive = 0;
       let labelsLive = reducedMotion;
+      let waveWakeSent = false;
 
       on(window, 'pointermove', (rawEvent) => {
         const event = rawEvent as PointerEvent;
@@ -415,7 +572,7 @@ export function ParticlePortraitHero() {
           hover.active = true;
         }
 
-        if (entranceDone && scrollEased < 0.08 && !reducedMotion) {
+        if (entranceDone && scrollEased < 2.38 && !reducedMotion) {
           if (screenToLocal(event.clientX, event.clientY, hoverLocal, false)) {
             rippleList.push({ x: hoverLocal.x, y: hoverLocal.y, start: elapsed });
             if (rippleList.length > 2) rippleList.shift();
@@ -484,6 +641,7 @@ export function ParticlePortraitHero() {
 
       let stageWidth = 1;
       let stageHeight = 1;
+      let worksTrackWidth = 0;
       let pinBaseX = 0;
       let pinBaseY = 0;
       let pinBaseZ = 0;
@@ -561,6 +719,7 @@ export function ParticlePortraitHero() {
         renderer.setPixelRatio(dpr);
         renderer.setSize(width, height, false);
         comet.resize(width, height, dpr);
+        contactDots.resize(width, height, dpr);
 
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
@@ -597,6 +756,14 @@ export function ParticlePortraitHero() {
         pinDotUniforms.uDpr.value = dpr;
         uniforms.uGlobeRadius.value = globeWorld / fit;
         uniforms.uGlobeY.value = -baseY / fit;
+        const globeRadiusPx = globeWorld * (height / viewHeight);
+        globeGlyphUniforms.uGlobeRadius.value = uniforms.uGlobeRadius.value;
+        globeGlyphUniforms.uGlobeY.value = uniforms.uGlobeY.value;
+        globeGlyphUniforms.uDpr.value = dpr;
+        globeGlyphUniforms.uSizeScale.value = clamp(globeRadiusPx / 250, 0.66, 1.15);
+        const haloRadius = uniforms.uGlobeRadius.value * 1.52;
+        globeHalo.position.set(0, uniforms.uGlobeY.value, 0);
+        globeHalo.scale.set(haloRadius, haloRadius, 1);
         uniforms.uIndiaScale.value = indiaWorld / fit;
         uniforms.uIndiaX.value = indiaCenterX / fit;
         uniforms.uIndiaY.value = (indiaCenterY - baseY) / fit;
@@ -619,6 +786,7 @@ export function ParticlePortraitHero() {
 
         updateMumbaiPinGeometry();
         updateArcs(width, height, globeWorld * (height / viewHeight));
+        worksTrackWidth = worksTrack.offsetWidth;
       };
 
       const scheduleResize = (): void => {
@@ -640,6 +808,7 @@ export function ParticlePortraitHero() {
       const onMotionChange = (event: MediaQueryListEvent): void => {
         reducedMotion = event.matches;
         uniforms.uMotion.value = reducedMotion ? 0 : 1;
+        globeGlyphUniforms.uMotion.value = reducedMotion ? 0 : 1;
         if (reducedMotion) {
           pointerTarget.x = 0;
           pointerTarget.y = 0;
@@ -657,33 +826,67 @@ export function ParticlePortraitHero() {
       const mobileLabelQuery = window.matchMedia('(max-aspect-ratio: 82 / 100)');
 
       let lastLetterSpacing = -1;
+      let lastWaveTracking = -1;
 
-      const applyScrollState = (sp: number, morphIndia: number): void => {
-        const heroOut = smoothstep(0.05, 0.42, sp);
-        const globeIn = smoothstep(0.55, 0.94, sp);
-        const globeOut = smoothstep(1.06, 1.44, sp);
-        const globeVis = globeIn * (1 - globeOut);
-
-        // Bidirectional intro (uScrollIndia 0.55 -> 0.85) & outro (scrolling past Section 3).
-        const indiaIntro = smoothstep(0.55, 0.85, morphIndia);
-        const indiaOutro = smoothstep(2.08, 2.55, sp);
-        const indiaVis = indiaIntro * (1 - indiaOutro);
+      const applyScrollState = (
+        sp: number,
+        heroProgress: number,
+        morphIndia: number,
+      ): void => {
         const mobile = mobileLabelQuery.matches;
 
-        const leftSlide = mobile ? 26 : -30;
-        const rightSlide = mobile ? -26 : 30;
-        const leftRot = mobile ? 2.2 : -2.2;
-        const rightRot = mobile ? -2.2 : 2.2;
+        // Phase 1 (heroProgress: 0.0 -> 0.45): side labels glide upward into top corners.
+        // Exit (heroProgress: 0.45 -> 0.65): smoothly fade out with slight upward drift.
+        const labelUp = smoothstep(0.0, 0.45, heroProgress);
+        const labelExit = smoothstep(0.45, 0.65, heroProgress);
+        const labelOpacity = (1 - 0.18 * labelUp) * (1 - labelExit);
 
-        heroLeft.style.opacity = (1 - heroOut).toFixed(3);
-        heroRight.style.opacity = (1 - heroOut).toFixed(3);
+        heroLeft.style.opacity = labelOpacity.toFixed(3);
+        heroRight.style.opacity = labelOpacity.toFixed(3);
         if (!reducedMotion) {
-          heroLeft.style.transform = `translate3d(${(leftSlide * heroOut).toFixed(2)}px, 0, 0) rotate(${(leftRot * heroOut).toFixed(3)}deg)`;
-          heroRight.style.transform = `translate3d(${(rightSlide * heroOut).toFixed(2)}px, 0, 0) rotate(${(rightRot * heroOut).toFixed(3)}deg)`;
+          if (mobile) {
+            // Mobile slots are rotated 180deg, so positive Y translates visually upward.
+            const liftY = 64 * labelUp + 22 * labelExit;
+            const scale = 1 - 0.08 * labelUp;
+            const transform = `translate3d(0, ${liftY.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+            heroLeft.style.transform = transform;
+            heroRight.style.transform = transform;
+          } else {
+            const topTargetY = 34;
+            const startCenterY = stageHeight * 0.51;
+            const upDist = -(startCenterY - topTargetY) * labelUp - 18 * labelExit;
+            const scale = 1 - 0.12 * labelUp;
+            const transform = `translate3d(0, ${upDist.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+            heroLeft.style.transform = transform;
+            heroRight.style.transform = transform;
+          }
         } else {
           heroLeft.style.transform = 'none';
           heroRight.style.transform = 'none';
         }
+
+        // Phase 3 (heroProgress: 0.45 -> 0.85): left-aligned About bio rises in;
+        // smoothly exits downward/left as the user scrolls from About into the Globe.
+        const bioIn = smoothstep(0.45, 0.85, heroProgress);
+        const bioOut = smoothstep(1.06, 1.46, sp);
+        const bioOpacity = bioIn * (1 - bioOut);
+
+        aboutBio.style.opacity = bioOpacity.toFixed(3);
+        if (reducedMotion) {
+          aboutBio.style.transform = mobile ? 'translate3d(-50%, 0, 0)' : 'translate3d(0, 0, 0)';
+        } else if (mobile) {
+          const bioY = 44 * (1 - bioIn) + 24 * bioOut;
+          aboutBio.style.transform = `translate3d(-50%, ${bioY.toFixed(2)}px, 0)`;
+        } else {
+          const bioX = -28 * bioOut;
+          const bioY = 60 * (1 - bioIn) + 28 * bioOut;
+          aboutBio.style.transform = `translate3d(${bioX.toFixed(2)}px, ${bioY.toFixed(2)}px, 0)`;
+        }
+
+        // Section 3 (Globe): curved arc labels.
+        const globeIn = smoothstep(1.55, 1.94, sp);
+        const globeOut = smoothstep(2.06, 2.44, sp);
+        const globeVis = globeIn * (1 - globeOut);
 
         arcLeft.style.opacity = globeVis.toFixed(3);
         arcRight.style.opacity = globeVis.toFixed(3);
@@ -691,7 +894,11 @@ export function ParticlePortraitHero() {
         arcLeft.style.transform = `translate3d(${(-arcShift).toFixed(2)}px, 0, 0)`;
         arcRight.style.transform = `translate3d(${arcShift.toFixed(2)}px, 0, 0)`;
 
-        // "Based in India": glide + blur clear + clipped vertical mask + subtle tracking settle.
+        // Section 3 (India Map): "Based in India" glide + blur clear + clipped vertical mask + tracking settle.
+        const indiaIntro = smoothstep(0.55, 0.85, morphIndia);
+        const indiaOutro = smoothstep(3.08, 3.68, sp);
+        const indiaVis = indiaIntro * (1 - indiaOutro);
+
         indiaLabel.style.opacity = indiaVis.toFixed(3);
         if (reducedMotion) {
           indiaLabel.style.filter = 'none';
@@ -718,23 +925,182 @@ export function ParticlePortraitHero() {
             indiaTitle.style.letterSpacing = `${tracking.toFixed(3)}em`;
           }
         }
+
+        // Section 4 (Flowing Wave): bidirectional sweep-in + blur clear + centered tagline reveal.
+        const waveSweep = smoothstep(3.10, 3.84, sp);
+        const canvasFade = 1 - smoothstep(3.16, 3.78, sp);
+        canvas.style.opacity = canvasFade.toFixed(3);
+
+        waveLayer.style.opacity = waveSweep.toFixed(3);
+        if (reducedMotion) {
+          waveLayer.style.transform = 'translate3d(0, 0, 0)';
+          waveLayer.style.filter = 'none';
+        } else {
+          const waveY = 28 * (1 - waveSweep);
+          const waveScale = 1.02 - 0.02 * waveSweep;
+          const waveBlur = 6 * (1 - waveSweep);
+          waveLayer.style.transform = `translate3d(0, ${waveY.toFixed(2)}px, 0) scale(${waveScale.toFixed(4)})`;
+          waveLayer.style.filter = waveBlur > 0.05 ? `blur(${waveBlur.toFixed(2)}px)` : 'none';
+        }
+
+        const taglineIn = smoothstep(3.32, 3.74, sp);
+        const taglineOut = smoothstep(3.92, 4.26, sp);
+        const taglineVis = taglineIn * (1 - taglineOut);
+        waveTagline.style.opacity = taglineVis.toFixed(3);
+        if (reducedMotion) {
+          waveTagline.style.filter = 'none';
+          waveTagline.style.transform = mobile ? 'translate3d(-50%, 0, 0)' : 'translate3d(0, 0, 0)';
+        } else {
+          const tagInv = 1 - taglineIn;
+          const tagBlur = 7 * tagInv + 6 * taglineOut;
+          const tagY = 24 * tagInv - 18 * taglineOut;
+          const tagTracking = -0.012 + 0.04 * tagInv;
+          waveTagline.style.filter = tagBlur > 0.05 ? `blur(${tagBlur.toFixed(2)}px)` : 'none';
+          waveTagline.style.transform = mobile
+            ? `translate3d(-50%, ${tagY.toFixed(2)}px, 0)`
+            : `translate3d(0, ${tagY.toFixed(2)}px, 0)`;
+          if (Math.abs(tagTracking - lastWaveTracking) > 0.001) {
+            lastWaveTracking = tagTracking;
+            waveTaglineText.style.letterSpacing = `${tagTracking.toFixed(3)}em`;
+          }
+        }
+
+        // Selected Works eyebrow: enters as tagline exits, softly fades out as closing vortex settles.
+        const vortexExit = clamp((sp - 6.22) / 3.78, 0, 1);
+        const eyebrowIn = smoothstep(3.96, 4.30, sp);
+        const eyebrowOut = smoothstep(0.68, 0.88, vortexExit);
+        const eyebrowVis = eyebrowIn * (1 - eyebrowOut);
+        worksEyebrow.style.opacity = eyebrowVis.toFixed(3);
+        if (reducedMotion) {
+          worksEyebrow.style.transform = 'translate3d(0, 0, 0)';
+        } else {
+          const eyeY = 10 * (1 - eyebrowIn) - 10 * eyebrowOut;
+          worksEyebrow.style.transform = `translate3d(0, ${eyeY.toFixed(2)}px, 0)`;
+        }
+
+        // Selected Works horizontal carousel: enters off-screen LEFT -> glides across center -> exits RIGHT.
+        const cardsT = clamp((sp - 4.22) / 2.1, 0, 1);
+        const cardsVis = smoothstep(4.20, 4.30, sp) * (1 - smoothstep(6.24, 6.34, sp));
+        const nextInteractive = cardsVis > 0.05;
+        if (nextInteractive !== worksInteractive) {
+          worksInteractive = nextInteractive;
+          worksLayer.classList.toggle('is-interactive', nextInteractive);
+          if (!nextInteractive) cardHovered = false;
+          syncRingCursor();
+        }
+        const trackWidth = worksTrackWidth || worksTrack.offsetWidth || stageWidth * 1.4;
+        const offMargin = Math.max(48, stageWidth * 0.06);
+        const startX = -trackWidth - offMargin;
+        const endX = stageWidth + offMargin;
+        const trackX = startX + (endX - startX) * cardsT;
+        worksTrack.style.opacity = cardsVis.toFixed(3);
+        if (reducedMotion || Math.abs(scrollTilt) < 0.02) {
+          worksTrack.style.transform = `translate3d(${trackX.toFixed(1)}px, 0, 0)`;
+        } else {
+          worksTrack.style.transform = `translate3d(${trackX.toFixed(1)}px, 0, 0) skewX(${(-scrollTilt).toFixed(2)}deg) rotateY(${(scrollTilt * 0.9).toFixed(2)}deg)`;
+        }
+
+        // Closing statement: enters on the left as last card exits, then blurs & fades out near 0.80 -> 1.00.
+        const closingIn = smoothstep(6.22, 6.72, sp);
+        const closingOut = smoothstep(0.76, 0.94, vortexExit);
+        const closingVis = closingIn * (1 - closingOut);
+        worksClosing.style.opacity = closingVis.toFixed(3);
+        if (reducedMotion) {
+          worksClosing.style.filter = 'none';
+          worksClosing.style.transform = 'translate3d(0, -50%, 0)';
+        } else {
+          const closeInv = 1 - closingIn;
+          const closeBlur = 6 * closeInv + 7 * closingOut;
+          const closeX = -18 * closeInv - 12 * closingOut;
+          worksClosing.style.filter = closeBlur > 0.05 ? `blur(${closeBlur.toFixed(2)}px)` : 'none';
+          worksClosing.style.transform = `translate3d(${closeX.toFixed(2)}px, -50%, 0)`;
+        }
+
+        // Bottom-edge GET IN TOUCH rises beneath the vortex (Phase A: 0.00 -> 0.18), then hands off cleanly upward.
+        const contactProgress = clamp((sp - 9.8) / 3.2, 0, 1);
+        const ctaIn = smoothstep(0.80, 0.98, vortexExit);
+        const ctaOut = smoothstep(0.16, 0.36, contactProgress);
+        const ctaVis = ctaIn * (1 - ctaOut);
+        const nextCtaInteractive = ctaVis > 0.25;
+        if (nextCtaInteractive !== ctaInteractive) {
+          ctaInteractive = nextCtaInteractive;
+          getInTouch.classList.toggle('is-interactive', nextCtaInteractive);
+          if (!nextCtaInteractive) ctaHovered = false;
+          syncRingCursor();
+        }
+        getInTouch.style.opacity = ctaVis.toFixed(3);
+        if (reducedMotion) {
+          getInTouch.style.filter = 'none';
+          getInTouch.style.transform = 'translate3d(-50%, 0, 0)';
+        } else {
+          const ctaInv = 1 - ctaIn;
+          const ctaBlur = 4 * ctaInv + 5 * ctaOut;
+          const ctaY = 26 * ctaInv - 64 * ctaOut;
+          getInTouch.style.filter = ctaBlur > 0.05 ? `blur(${ctaBlur.toFixed(2)}px)` : 'none';
+          getInTouch.style.transform = `translate3d(-50%, ${ctaY.toFixed(2)}px, 0)`;
+        }
+
+        // Centered Contact Box glides smoothly upward from below during Phase B (0.18 -> 0.62),
+        // framed by the figure-8 whoosh (0.42 -> 0.68) and locked inside the sharp stippled box (0.68 -> 1.00).
+        const boxIn = smoothstep(0.18, 0.62, contactProgress);
+        const nextContactInteractive = contactProgress > 0.62;
+        if (nextContactInteractive !== contactInteractive) {
+          contactInteractive = nextContactInteractive;
+          contactBox.classList.toggle('is-interactive', nextContactInteractive);
+          if (!nextContactInteractive) contactHovered = false;
+          syncRingCursor();
+        }
+        contactBox.style.opacity = boxIn.toFixed(3);
+        if (reducedMotion) {
+          contactBox.style.filter = 'none';
+          contactBox.style.transform = 'translate3d(-50%, -50%, 0)';
+        } else {
+          const boxInv = 1 - boxIn;
+          const boxBlur = 4.5 * boxInv;
+          const boxY = Math.min(220, stageHeight * 0.28) * boxInv;
+          contactBox.style.filter = boxBlur > 0.05 ? `blur(${boxBlur.toFixed(2)}px)` : 'none';
+          contactBox.style.transform = `translate3d(-50%, calc(-50% + ${boxY.toFixed(2)}px), 0)`;
+        }
+
+        // Minimal bottom-left footer copyright reveal.
+        const footerIn = smoothstep(0.72, 0.96, contactProgress);
+        footer.style.opacity = footerIn.toFixed(3);
+      };
+
+      const activateLabelsLive = (): void => {
+        if (labelsLive) return;
+        labelsLive = true;
+        if (liveTimer) {
+          clearTimeout(liveTimer);
+          liveTimer = 0;
+        }
+        heroLabels.classList.add('is-live');
+        stage.classList.add('is-scroll-canvas');
       };
 
       if (reducedMotion) {
         heroLabels.classList.add('is-live');
+        stage.classList.add('is-scroll-canvas');
       } else {
         liveTimer = window.setTimeout(() => {
           if (cancelled) return;
-          labelsLive = true;
-          heroLabels.classList.add('is-live');
-          const initIndia = smoothstep(0.08, 0.92, clamp(scrollEased - 1, 0, 1));
-          applyScrollState(scrollEased, initIndia);
+          liveTimer = 0;
+          activateLabelsLive();
+          const initHero = clamp(scrollEased, 0, 1);
+          const initIndia = smoothstep(0.08, 0.92, clamp(scrollEased - 2, 0, 1));
+          applyScrollState(scrollEased, initHero, initIndia);
         }, 1850);
       }
 
       /* ------------------------- Animation loop --------------------------- */
 
-      const updateTransforms = (time: number, dt: number, indiaWeight: number): void => {
+      const updateTransforms = (
+        time: number,
+        dt: number,
+        heroProgress: number,
+        morphGlobe: number,
+        indiaWeight: number,
+      ): void => {
         const motion = reducedMotion ? 0 : 1;
         const ease = 1 - Math.exp(-dt * (4.2 - 1.6 * indiaWeight));
         pointerCurrent.x += (pointerTarget.x - pointerCurrent.x) * ease;
@@ -752,6 +1118,14 @@ export function ParticlePortraitHero() {
         const idleRotX = motion * 0.012 * idleRotScale * Math.sin(time * 0.17 + 1.1);
         const idleRotZ = motion * 0.005 * idleRotScale * Math.sin(time * 0.19 + 0.3);
 
+        // Phase 2 (heroProgress: 0.35 -> 0.90): smoothly shift bust right & rotate ~21deg right;
+        // ease cleanly back to dead-center before morphing into the rotating Globe.
+        const bustShiftT =
+          smoothstep(0.35, 0.9, heroProgress) * (1 - smoothstep(0.05, 0.72, morphGlobe));
+        const shiftX = motion * (narrowLayout ? 0 : viewWidth * 0.175 * bustShiftT);
+        const shiftY = motion * (narrowLayout ? viewHeight * 0.105 * bustShiftT : 0);
+        const turnY = motion * (narrowLayout ? 0.14 : 0.36) * bustShiftT;
+
         // Steady, almost-flat parallax on the India map (~±1.4° X, ±2.5° Y max).
         const posScale = 1 - 0.78 * indiaWeight;
         const rotScaleX = 1 - 0.75 * indiaWeight;
@@ -760,13 +1134,13 @@ export function ParticlePortraitHero() {
 
         portraitGroup.scale.setScalar(fit * breath);
         portraitGroup.position.set(
-          idleX + motion * pointerCurrent.x * 0.055 * posScale,
-          baseY + idleY + motion * pointerCurrent.y * 0.036 * posScale,
+          shiftX + idleX + motion * pointerCurrent.x * 0.055 * posScale,
+          baseY + shiftY + idleY + motion * pointerCurrent.y * 0.036 * posScale,
           0,
         );
         portraitGroup.rotation.set(
           idleRotX - motion * pointerCurrent.y * (0.095 + 0.055 * hoverAmt) * rotScaleX,
-          idleRotY + motion * pointerCurrent.x * (0.24 + 0.075 * hoverAmt) * rotScaleY,
+          turnY + idleRotY + motion * pointerCurrent.x * (0.24 + 0.075 * hoverAmt) * rotScaleY,
           idleRotZ - motion * pointerCurrent.x * 0.014 * rotScaleZ,
         );
       };
@@ -795,9 +1169,13 @@ export function ParticlePortraitHero() {
           entranceDone = true;
         }
 
-        // Single lerped scroll value (0 -> 1 -> 2 -> 2.6) drives bust -> globe -> India map -> outro.
+        // Single lerped scroll value (0 -> 13.0 normalized across 2590svh, preserving exact original pacing up to 10.0)
+        // drives Hero -> About -> Globe -> India -> GhostFibers/Selected Works -> Vortex Exit -> Contact Frame.
         const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-        const rawScroll = clamp((window.scrollY / maxScroll) * 2.6, 0, 2.6);
+        const rawScroll = clamp((window.scrollY / maxScroll) * 13.0, 0, 13.0);
+        if (rawScroll > 0.015 && !labelsLive) {
+          activateLabelsLive();
+        }
         if (reducedMotion) {
           scrollEased = rawScroll;
         } else {
@@ -805,14 +1183,39 @@ export function ParticlePortraitHero() {
           if (Math.abs(rawScroll - scrollEased) < 0.0004) scrollEased = rawScroll;
         }
         const sp = scrollEased;
-        const morphGlobe = smoothstep(0.08, 0.92, clamp(sp, 0, 1));
-        const morphIndia = smoothstep(0.08, 0.92, clamp(sp - 1, 0, 1));
-        const indiaOutro = smoothstep(2.08, 2.55, sp);
+        const scrollVel = (sp - prevScrollEased) / Math.max(dt, 0.008);
+        prevScrollEased = sp;
+        if (reducedMotion) {
+          scrollTilt = 0;
+        } else {
+          const targetTilt = clamp(scrollVel * 0.72, -2.0, 2.0);
+          scrollTilt += (targetTilt - scrollTilt) * (1 - Math.exp(-dt * 9));
+          if (Math.abs(scrollTilt) < 0.01) scrollTilt = 0;
+        }
+        const heroProgress = clamp(sp, 0, 1);
+        const morphGlobe = smoothstep(0.08, 0.92, clamp(sp - 1, 0, 1));
+        const morphIndia = smoothstep(0.08, 0.92, clamp(sp - 2, 0, 1));
+        const indiaOutro = smoothstep(3.08, 3.68, sp);
 
-        // Hero portrait hover (shimmer/ripple only — India uses its own broad sweeping light).
+        // Smoothly flow the full-width GhostFibers ribbon left -> right across the 720svh pinned section.
+        waveScrollRef.current = reducedMotion ? 0 : clamp((sp - 3.0) / 4.0, 0, 1);
+        // Normalized exit choreography (0 -> 1): corkscrew coil -> axial rotation -> centered spinning vortex + GET IN TOUCH.
+        vortexExitRef.current = clamp((sp - 6.22) / 3.78, 0, 1);
+        // Normalized final contact morph (0 -> 1): vortex -> figure-8 compression -> stippled dotted contact frame.
+        contactProgressRef.current = clamp((sp - 9.8) / 3.2, 0, 1);
+
+        // Wake GhostFibers WebGL2 just as user scrolls toward Section 4; sleep when away.
+        const shouldWaveRun = sp > 3.05 || rawScroll > 3.05;
+        if (shouldWaveRun !== waveWakeSent) {
+          waveWakeSent = shouldWaveRun;
+          setWaveActive(shouldWaveRun);
+        }
+
+        // Hero & About bust hover (shimmer/swirl) & Globe hover (pure white shimmer, zero push).
         const onIndia = morphIndia > 0.25;
-        const canHeroHover = sp < 0.08 && !onIndia;
-        const hoverTarget = hover.active && entranceDone && canHeroHover && !reducedMotion ? 1 : 0;
+        const onGlobe = morphGlobe > 0.4 && morphIndia < 0.45;
+        const canSurfaceHover = (sp < 1.35 || onGlobe) && !onIndia;
+        const hoverTarget = hover.active && entranceDone && canSurfaceHover && !reducedMotion ? 1 : 0;
         hoverSpring.velocity +=
           ((hoverTarget - hoverSpring.value) * SPRING_HOVER - hoverSpring.velocity * DAMP_HOVER) *
           dt;
@@ -826,7 +1229,7 @@ export function ParticlePortraitHero() {
           hoverSpring.velocity = 0;
         }
         uniforms.uHoverStrength.value = clamp(hoverSpring.value, 0, 1.15);
-        uniforms.uHoverRadius.value = 0.62;
+        uniforms.uHoverRadius.value = onGlobe ? 0.78 : 0.62;
 
         if (hoverTarget > 0 && screenToLocal(hover.clientX, hover.clientY, hoverLocal, false)) {
           uniforms.uHover.value.set(hoverLocal.x, hoverLocal.y);
@@ -836,8 +1239,16 @@ export function ParticlePortraitHero() {
         const activeIndiaPointer = hover.active && onIndia && !reducedMotion;
         if (activeIndiaPointer && screenToLocal(hover.clientX, hover.clientY, hoverLocal, true)) {
           const bound = uniforms.uIndiaScale.value * 0.66;
-          indiaLightTarget.x = clamp(hoverLocal.x, uniforms.uIndiaX.value - bound, uniforms.uIndiaX.value + bound);
-          indiaLightTarget.y = clamp(hoverLocal.y, uniforms.uIndiaY.value - bound, uniforms.uIndiaY.value + bound);
+          indiaLightTarget.x = clamp(
+            hoverLocal.x,
+            uniforms.uIndiaX.value - bound,
+            uniforms.uIndiaX.value + bound,
+          );
+          indiaLightTarget.y = clamp(
+            hoverLocal.y,
+            uniforms.uIndiaY.value - bound,
+            uniforms.uIndiaY.value + bound,
+          );
         } else {
           indiaLightTarget.x = indiaLightRest.x;
           indiaLightTarget.y = indiaLightRest.y;
@@ -867,17 +1278,36 @@ export function ParticlePortraitHero() {
           else slot.set(0, 0, 0, 0);
         }
 
-        updateTransforms(elapsed, dt, morphIndia);
+        updateTransforms(elapsed, dt, heroProgress, morphGlobe, morphIndia);
 
         uniforms.uTime.value = elapsed;
         uniforms.uEntrance.value = reducedMotion ? 10 : elapsed;
         uniforms.uMorph.value = morphGlobe;
         uniforms.uScrollIndia.value = morphIndia;
-        uniforms.uGlobeSpin.value = elapsed * 0.085 + clamp(sp, 0, 1.4) * 0.9;
+        uniforms.uGlobeSpin.value = elapsed * 0.35 + clamp(sp - 1, 0, 1.4) * 0.9;
+
+        // Keep the continuous pure-white atmospheric rim halo & binary 0/1 glyphs synced with the Globe morph.
+        const globeStageOpacity =
+          smoothstep(0.24, 0.80, morphGlobe) * (1 - smoothstep(0.08, 0.48, morphIndia));
+        haloUniforms.uOpacity.value = globeStageOpacity;
+        globeHalo.visible = globeStageOpacity > 0.002;
+
+        globeGlyphUniforms.uTime.value = elapsed;
+        globeGlyphUniforms.uGlyphTime.value = reducedMotion ? 0 : elapsed;
+        globeGlyphUniforms.uGlobeSpin.value = uniforms.uGlobeSpin.value;
+        globeGlyphUniforms.uOpacity.value = globeStageOpacity;
+        globeGlyphUniforms.uHover.value.copy(uniforms.uHover.value);
+        globeGlyphUniforms.uHoverStrength.value = onGlobe ? uniforms.uHoverStrength.value : 0;
+        for (let i = 0; i < 2; i += 1) {
+          globeGlyphUniforms.uRipples.value[i].copy(uniforms.uRipples.value[i]);
+        }
+        globeGlyphPoints.visible = globeStageOpacity > 0.002;
 
         // Sync 3D Z-axis Mumbai pin extension/retraction & bold "Mumbai" label with intro + outro.
         const pinOpacity = smoothstep(0.55, 0.88, morphIndia) * (1 - indiaOutro);
-        const pinExtend = reducedMotion ? pinOpacity : smoothstep(0.55, 0.90, morphIndia) * (1 - indiaOutro);
+        const pinExtend = reducedMotion
+          ? pinOpacity
+          : smoothstep(0.55, 0.90, morphIndia) * (1 - indiaOutro);
         pinLineUniforms.uOpacity.value = pinOpacity;
         pinDotUniforms.uOpacity.value = pinOpacity;
         mumbaiLine.visible = pinOpacity > 0.002;
@@ -897,9 +1327,20 @@ export function ParticlePortraitHero() {
           mumbaiLabel.style.opacity = '0';
         }
 
-        if (labelsLive) applyScrollState(sp, morphIndia);
+        if (labelsLive) applyScrollState(sp, heroProgress, morphIndia);
 
-        renderer.render(scene, camera);
+        if (sp < 3.82) {
+          renderer.render(scene, camera);
+        }
+        const dotsTarget = hover.active && !reducedMotion && contactProgressRef.current > 0.25 ? 1 : 0;
+        dotsMouseActive += (dotsTarget - dotsMouseActive) * (1 - Math.exp(-dt * 6.5));
+        contactDots.render(
+          contactProgressRef.current,
+          reducedMotion ? 0 : elapsed,
+          hover.clientX,
+          hover.clientY,
+          dotsMouseActive,
+        );
         comet.update(dt, reducedMotion);
 
         scheduleNextFrame();
@@ -928,7 +1369,7 @@ export function ParticlePortraitHero() {
         stage.classList.add('is-ready');
         if (reducedMotion) {
           entranceDone = true;
-          updateTransforms(0, 0.016, 0);
+          updateTransforms(0, 0.016, 0, 0, 0);
           renderer.render(scene, camera);
         }
         startLoop();
@@ -965,8 +1406,14 @@ export function ParticlePortraitHero() {
       stageObserver?.disconnect();
       cleanupListeners.forEach((remove) => remove());
       comet.dispose();
+      contactDots.dispose();
       geometry?.dispose();
       dotMaterial?.dispose();
+      haloGeo?.dispose();
+      haloMat?.dispose();
+      globeGlyphGeo?.dispose();
+      globeGlyphMat?.dispose();
+      binaryAtlas?.dispose();
       pinLineGeo?.dispose();
       pinLineMat?.dispose();
       pinDotGeo?.dispose();
@@ -996,14 +1443,14 @@ export function ParticlePortraitHero() {
             <g className="arc" ref={arcLeftRef}>
               <text textAnchor="middle">
                 <textPath href="#arc-left-path" startOffset="50%">
-                  Available everywhere
+                  {PORTFOLIO_CONTENT.globeArcLeft}
                 </textPath>
               </text>
             </g>
             <g className="arc" ref={arcRightRef}>
               <text textAnchor="middle">
                 <textPath href="#arc-right-path" startOffset="50%">
-                  Working globally
+                  {PORTFOLIO_CONTENT.globeArcRight}
                 </textPath>
               </text>
             </g>
@@ -1013,34 +1460,153 @@ export function ParticlePortraitHero() {
         <div className="hero-labels" ref={heroLabelsRef}>
           <div className="hero-label-slot hero-label-slot--left">
             <span className="hero-label hero-label--left" ref={heroLeftRef}>
-              Kavya Chaudhari
+              {PORTFOLIO_CONTENT.name}
             </span>
           </div>
           <div className="hero-label-slot hero-label-slot--right">
             <span className="hero-label hero-label--right" ref={heroRightRef}>
-              AI &amp; Web Engineer
+              {PORTFOLIO_CONTENT.role}
             </span>
           </div>
         </div>
 
+        <p className="about-bio" ref={aboutBioRef}>
+          {PORTFOLIO_CONTENT.aboutLines.map((line) => (
+            <span className="about-bio__line" key={line}>
+              {line}
+            </span>
+          ))}
+        </p>
+
         <div className="india-label" ref={indiaLabelRef}>
           <p className="india-label__title" ref={indiaTitleRef}>
-            Based in India
+            {PORTFOLIO_CONTENT.indiaLabel}
           </p>
         </div>
 
         <span className="mumbai-label" ref={mumbaiLabelRef} aria-hidden="true">
-          Mumbai
+          {PORTFOLIO_CONTENT.cityLabel}
         </span>
+
+        <div className="wave-layer" ref={waveLayerRef} aria-hidden="true">
+          <GhostFibers
+            glowColor="#c8cbd0"
+            lineColor="#ffffff"
+            secondaryColor="#3d4046"
+            gradient="depth"
+            fiberStyle="dashes"
+            waves={0.9}
+            twist={1.1}
+            rotation={-22}
+            perspective={0.6}
+            speed={0.45}
+            flow={0.35}
+            rollSpeed={0.12}
+            layers={2}
+            threads={48}
+            density={0.75}
+            depthOfField={0.45}
+            glow={0.5}
+            particles={0.35}
+            sparkle={0.4}
+            dpr={1.5}
+            mouseInteraction={true}
+            hoverEffect="focus"
+            pulseOnClick={true}
+            intro={true}
+            active={waveActive}
+            observeRef={wavePanelRef}
+            scrollShiftRef={waveScrollRef}
+            vortexExitRef={vortexExitRef}
+            contactProgressRef={contactProgressRef}
+          />
+        </div>
+
+        <canvas
+          className="contact-dots-canvas"
+          ref={contactCanvasRef}
+          aria-hidden="true"
+        />
+
+        <div className="wave-tagline" ref={waveTaglineRef}>
+          <p className="wave-tagline__text" ref={waveTaglineTextRef}>
+            {PORTFOLIO_CONTENT.waveTagline}
+          </p>
+        </div>
+
+        <SelectedWorks
+          layerRef={worksLayerRef}
+          eyebrowRef={worksEyebrowRef}
+          trackRef={worksTrackRef}
+          closingRef={worksClosingRef}
+          onCardHoverChange={(hovered) => cardHoverCallbackRef.current(hovered)}
+        />
+
+        <a
+          className="get-in-touch"
+          ref={getInTouchRef}
+          href={`mailto:${PORTFOLIO_CONTENT.contactEmail}`}
+          aria-label={PORTFOLIO_CONTENT.getInTouchLabel}
+          onPointerEnter={() => ctaHoverCallbackRef.current(true)}
+          onPointerLeave={() => ctaHoverCallbackRef.current(false)}
+          onPointerCancel={() => ctaHoverCallbackRef.current(false)}
+        >
+          {PORTFOLIO_CONTENT.getInTouchLabel}
+        </a>
+
+        <div className="contact-box" ref={contactBoxRef}>
+          <p className="contact-box__eyebrow">{PORTFOLIO_CONTENT.getInTouchLabel}</p>
+          <a
+            className="contact-box__email"
+            href={`mailto:${PORTFOLIO_CONTENT.contactEmail}`}
+            onPointerEnter={() => contactHoverCallbackRef.current(true)}
+            onPointerLeave={() => contactHoverCallbackRef.current(false)}
+            onPointerCancel={() => contactHoverCallbackRef.current(false)}
+          >
+            {PORTFOLIO_CONTENT.contactEmail}
+          </a>
+          <p className="contact-box__alt">
+            or reach out on{' '}
+            <a
+              className="contact-box__linkedin"
+              href={PORTFOLIO_CONTENT.linkedInUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onPointerEnter={() => contactHoverCallbackRef.current(true)}
+              onPointerLeave={() => contactHoverCallbackRef.current(false)}
+              onPointerCancel={() => contactHoverCallbackRef.current(false)}
+            >
+              {PORTFOLIO_CONTENT.linkedInLabel}
+            </a>
+          </p>
+        </div>
+
+        <p className="site-footer" ref={footerRef}>
+          {PORTFOLIO_CONTENT.footerCopy}
+        </p>
 
         <p className="stage__status" ref={statusRef} role="status" aria-live="polite" />
       </div>
 
       <main className="scroll">
         <section className="panel" aria-label="Kavya Chaudhari, AI and Web Engineer" />
+        <section className="panel" aria-label="About Kavya Chaudhari" />
         <section className="panel" aria-label="Available everywhere, working globally" />
         <section className="panel" aria-label="Based in India, Mumbai" />
-        <section className="panel panel--outro" aria-hidden="true" />
+        <div ref={wavePanelRef}>
+          <section
+            className="panel panel--wave"
+            aria-label="Flowing wave — I engineer clean web interfaces and practical AI systems"
+          />
+          <section
+            className="panel panel--vortex-exit"
+            aria-label="Spinning vortex and get in touch"
+          />
+          <section
+            className="panel panel--contact"
+            aria-label="Contact Kavya Chaudhari"
+          />
+        </div>
       </main>
     </>
   );
